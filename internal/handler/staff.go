@@ -48,6 +48,13 @@ type StaffMemberResponse struct {
 	UpdatedAt      string  `json:"updated_at"`
 }
 
+type StaffVolunteerStatsResponse struct {
+	TotalMembers   int64 `json:"total_members"`
+	PengurusCount  int64 `json:"pengurus_count"`
+	RelawanCount   int64 `json:"relawan_count"`
+	DivisionsCount int64 `json:"divisions_count"`
+}
+
 func (h *StaffHandler) ListStaffHandler(w http.ResponseWriter, r *http.Request) {
 	page := 1
 	limit := 20
@@ -229,6 +236,21 @@ func (h *StaffHandler) GetStaffHandler(w http.ResponseWriter, r *http.Request) {
 		Role:           string(row.Role),
 		CreatedAt:      row.CreatedAt.Format(time.RFC3339),
 		UpdatedAt:      row.UpdatedAt.Format(time.RFC3339),
+	})
+}
+
+func (h *StaffHandler) GetStaffStatsHandler(w http.ResponseWriter, r *http.Request) {
+	stats, err := h.queries.GetStaffVolunteerStats(r.Context())
+	if err != nil {
+		response.InternalServerError(w, r, err, "Failed to retrieve staff and volunteer statistics")
+		return
+	}
+
+	response.Success(w, http.StatusOK, "Staff and volunteer statistics retrieved successfully", StaffVolunteerStatsResponse{
+		TotalMembers:   stats.TotalMembers,
+		PengurusCount:  stats.PengurusCount,
+		RelawanCount:   stats.RelawanCount,
+		DivisionsCount: stats.DivisionsCount,
 	})
 }
 

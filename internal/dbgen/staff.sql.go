@@ -170,6 +170,33 @@ func (q *Queries) GetStaffDetailsByUserID(ctx context.Context, userID uuid.UUID)
 	return i, err
 }
 
+const getStaffVolunteerStats = `-- name: GetStaffVolunteerStats :one
+SELECT 
+    (SELECT COUNT(*)::BIGINT FROM users WHERE deleted_at IS NULL AND is_active = true) AS total_members,
+    (SELECT COUNT(*)::BIGINT FROM staff WHERE deleted_at IS NULL) AS pengurus_count,
+    (SELECT COUNT(*)::BIGINT FROM heroes h JOIN users u ON u.id = h.user_id WHERE u.deleted_at IS NULL AND u.is_active = true) AS relawan_count,
+    (SELECT COUNT(*)::BIGINT FROM divisions WHERE deleted_at IS NULL) AS divisions_count
+`
+
+type GetStaffVolunteerStatsRow struct {
+	TotalMembers   int64
+	PengurusCount  int64
+	RelawanCount   int64
+	DivisionsCount int64
+}
+
+func (q *Queries) GetStaffVolunteerStats(ctx context.Context) (GetStaffVolunteerStatsRow, error) {
+	row := q.db.QueryRow(ctx, getStaffVolunteerStats)
+	var i GetStaffVolunteerStatsRow
+	err := row.Scan(
+		&i.TotalMembers,
+		&i.PengurusCount,
+		&i.RelawanCount,
+		&i.DivisionsCount,
+	)
+	return i, err
+}
+
 const listStaff = `-- name: ListStaff :many
 SELECT 
     s.user_id,

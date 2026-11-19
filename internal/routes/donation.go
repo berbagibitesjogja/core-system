@@ -10,6 +10,7 @@ func DonationRoutes(mux *http.ServeMux, routerCfg RouterConfig, mw RouteMiddlewa
 	donationHandler := handler.NewDonationHandler(routerCfg.Pool, routerCfg.Config)
 
 	mux.Handle("GET /api/v1/donations", mw.OptionalAuth(http.HandlerFunc(donationHandler.ListDonationsHandler)))
+	mux.Handle("GET /api/v1/donations/stats", http.HandlerFunc(donationHandler.GetGlobalDonationStatsHandler))
 	mux.Handle("POST /api/v1/donations", mw.OperationalOnly(http.HandlerFunc(donationHandler.CreateDonationHandler)))
 	mux.Handle("GET /api/v1/donations/{id}", mw.OptionalAuth(http.HandlerFunc(donationHandler.GetDonationByIDHandler)))
 	mux.Handle("PATCH /api/v1/donations/{id}", mw.OperationalOnly(http.HandlerFunc(donationHandler.UpdateDonationHandler)))

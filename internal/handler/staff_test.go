@@ -1169,3 +1169,43 @@ func TestUpdateStaffProfileAndRBAC(t *testing.T) {
 		}
 	})
 }
+
+func TestStaffStatsHandler(t *testing.T) {
+	pool := getTestPool(t)
+	defer pool.Close()
+
+	cfg := config.LoadConfig()
+	h := NewStaffHandler(pool, &cfg)
+
+	uid := uuid.NewString()[:8]
+	staffEmail := fmt.Sprintf("staff_stats_%s@example.com", uid)
+	staffID := createTestStaffUser(t, pool, staffEmail, "Staff Stats Caller", "staff", 1)
+
+	t.Run("GET /api/v1/staff/stats: returns accurate counts", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/staff/stats", nil)
+		req = setStaffClaims(req, staffID, staffEmail, "staff", 1)
+		rec := httptest.NewRecorder()
+
+		h.GetStaffStatsHandler(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200 OK, got %d. Body: %s", rec.Code, rec.Body.String())
+		}
+
+		var resp response.Response
+		_ = json.Unmarshal(rec.Body.Bytes(), &resp)
+		dataBytes, _ := json.Marshal(resp.Data)
+		var stats StaffVolunteerStatsResponse
+		_ = json.Unmarshal(dataBytes, &stats)
+
+		if stats.TotalMembers <= 0 {
+			t.Errorf("expected total_members > 0, got %d", stats.TotalMembers)
+		}
+		if stats.PengurusCount <= 0 {
+			t.Errorf("expected pengurus_count > 0, got %d", stats.PengurusCount)
+		}
+		if stats.DivisionsCount <= 0 {
+			t.Errorf("expected divisions_count > 0, got %d", stats.DivisionsCount)
+		}
+	})
+}

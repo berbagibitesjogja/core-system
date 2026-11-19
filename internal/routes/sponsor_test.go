@@ -37,6 +37,7 @@ func TestSponsorRoutes(t *testing.T) {
 	}{
 		{"List Sponsors (OptionalAuth)", http.MethodGet, "/api/v1/sponsors", ""},
 		{"Get Sponsor By ID (OptionalAuth)", http.MethodGet, "/api/v1/sponsors/00000000-0000-0000-0000-000000009999", ""},
+		{"Get Sponsor Stats (Staff)", http.MethodGet, "/api/v1/sponsors/00000000-0000-0000-0000-000000009999/stats", opStaffToken},
 		{"Create Sponsor (Ops)", http.MethodPost, "/api/v1/sponsors", opStaffToken},
 		{"Update Sponsor (Ops)", http.MethodPatch, "/api/v1/sponsors/00000000-0000-0000-0000-000000009999", opStaffToken},
 		{"Delete Sponsor (Ops)", http.MethodDelete, "/api/v1/sponsors/00000000-0000-0000-0000-000000009999", opStaffToken},

@@ -67,6 +67,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/sponsors` | Optional Bearer | Public / Hero / Staff | List sponsors (paginated, filtered). Public callers receive whitelisted `{ id, name, variant, logo }` for non-hidden sponsors. Staff callers receive full contact profiles. |
 | `GET` | `/api/v1/sponsors/:id` | Optional Bearer | Public / Hero / Staff | Retrieve a single active sponsor by UUID. Public callers receive whitelisted `{ id, name, variant, logo }`. Hidden sponsors require authenticated staff. |
+| `GET` | `/api/v1/sponsors/:id/stats` | Bearer JWT | `super`, `core`, `staff` | Retrieve impact analytics and food metrics for a specific sponsor (`total_donations`, completed/active counts, weight in kg, volume in L, portions, food item types). |
 | `POST` | `/api/v1/sponsors` | Bearer JWT | Operational (`super`, `core`, `staff`) | Create a new sponsor. Triggers phone normalization, strict email validation, logo upload verification, and active name uniqueness. |
 | `PATCH` | `/api/v1/sponsors/:id` | Bearer JWT | Operational (`super`, `core`, `staff`) | Concurrency-safe partial update with `FOR UPDATE` row lock. |
 | `DELETE` | `/api/v1/sponsors/:id` | Bearer JWT | Operational (`super`, `core`, `staff`) | Soft-delete sponsor (`deleted_at = NOW()`). Releases active unique name constraint. |
@@ -249,6 +250,74 @@ Soft-deletes a sponsor by marking `deleted_at = NOW()`. Releases active unique n
 * **Method:** `DELETE`
 * **Path:** `/api/v1/sponsors/:id`
 * **Authentication:** Required (`Bearer <JWT>`)
+
+---
+
+### 3.6 Get Sponsor Statistics
+
+Retrieves impact analytics and food metrics for a specific sponsor. Aggregates donation history and categorizes food contributions into standardized units (`kg`, `L`, portions) from completed donations.
+
+* **Method:** `GET`
+* **Path:** `/api/v1/sponsors/:id/stats`
+* **Authentication:** Required (`Bearer <JWT>`)
+* **Role Permissions:** Accessible to all staff tiers (`super`, `core`, `staff`).
+
+#### Path Parameters
+
+| Parameter | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `id` | UUID | Yes | Target sponsor UUID |
+
+#### Responses
+
+##### `200 OK`
+```json
+{
+  "status": "success",
+  "message": "Sponsor statistics retrieved successfully",
+  "data": {
+    "total_donations": 12,
+    "completed_donations": 10,
+    "active_donations": 2,
+    "cancelled_donations": 0,
+    "total_weight_kg": 150.5,
+    "total_volume_liters": 24.0,
+    "total_portions": 320,
+    "total_food_items": 5
+  }
+}
+```
+
+##### `400 Bad Request` (Invalid UUID)
+```json
+{
+  "status": "error",
+  "code": "VAL_001",
+  "message": "Invalid sponsor ID format",
+  "ref_id": "ref_83901bca"
+}
+```
+
+##### `401 Unauthorized`
+```json
+{
+  "status": "error",
+  "code": "UNAUTHORIZED",
+  "message": "Missing auth header",
+  "ref_id": "ref_17195b91"
+}
+```
+
+##### `404 Not Found`
+```json
+{
+  "status": "error",
+  "code": "NOT_FOUND",
+  "message": "Sponsor not found",
+  "ref_id": "ref_9fa1e2a0"
+}
+```
+
 
 ---
 

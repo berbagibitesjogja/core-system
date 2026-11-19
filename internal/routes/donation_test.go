@@ -36,6 +36,7 @@ func TestDonationRoutes(t *testing.T) {
 		token  string
 	}{
 		{"List Donations (OptionalAuth)", http.MethodGet, "/api/v1/donations", ""},
+		{"Global Donation Stats (Public)", http.MethodGet, "/api/v1/donations/stats", ""},
 		{"Create Donation (Ops)", http.MethodPost, "/api/v1/donations", opStaffToken},
 		{"Get Donation By ID (OptionalAuth)", http.MethodGet, "/api/v1/donations/00000000-0000-0000-0000-000000009999", ""},
 		{"Update Donation (Ops)", http.MethodPatch, "/api/v1/donations/00000000-0000-0000-0000-000000009999", opStaffToken},

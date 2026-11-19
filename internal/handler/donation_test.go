@@ -3459,3 +3459,46 @@ func TestDonationPayloadParityAndPaginationBoundaries(t *testing.T) {
 		}
 	})
 }
+
+func TestGlobalDonationStatsHandler(t *testing.T) {
+	t.Parallel()
+	pool := getTestPool(t)
+	defer pool.Close()
+
+	cfg := config.LoadConfig()
+	h := NewDonationHandler(pool, &cfg)
+
+	t.Run("public caller gets 200 OK with global statistics", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/donations/stats", nil)
+		rec := httptest.NewRecorder()
+
+		h.GetGlobalDonationStatsHandler(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200 OK, got %d: %s", rec.Code, rec.Body.String())
+		}
+
+		var resp response.Response
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("failed to unmarshal response: %v", err)
+		}
+
+		dataBytes, _ := json.Marshal(resp.Data)
+		var stats GlobalDonationStatsResponse
+		if err := json.Unmarshal(dataBytes, &stats); err != nil {
+			t.Fatalf("failed to unmarshal global stats data: %v", err)
+		}
+
+		// Numbers should be non-negative valid values
+		if stats.TotalDonationsCompleted < 0 {
+			t.Errorf("expected non-negative completed donations, got %d", stats.TotalDonationsCompleted)
+		}
+		if stats.TotalSponsorsActive < 0 {
+			t.Errorf("expected non-negative active sponsors, got %d", stats.TotalSponsorsActive)
+		}
+		if stats.TotalBeneficiariesServed < 0 {
+			t.Errorf("expected non-negative beneficiaries served, got %d", stats.TotalBeneficiariesServed)
+		}
+	})
+}
+

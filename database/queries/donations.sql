@@ -181,3 +181,51 @@ SELECT EXISTS(
     SELECT 1 FROM donations
     WHERE id = $1 AND deleted_at IS NULL
 )::bool;
+
+-- name: GetGlobalDonationStats :one
+SELECT
+    -- Completed donation events
+    COUNT(DISTINCT d.id) FILTER (WHERE d.status = 'completed')::BIGINT AS total_donations_completed,
+    
+    -- Active unique sponsors with completed donations
+    COUNT(DISTINCT d.sponsor_id) FILTER (WHERE d.status = 'completed')::BIGINT AS total_sponsors_active,
+    
+    -- Rescued Food Metrics (from completed donations)
+    COALESCE(SUM(
+        CASE 
+            WHEN d.status = 'completed' AND f.unit = 'kg' THEN f.quantity
+            WHEN d.status = 'completed' AND f.unit = 'g' THEN f.quantity / 1000.0
+            ELSE 0 
+        END
+    ), 0)::NUMERIC(14,2) AS total_weight_kg,
+    
+    COALESCE(SUM(
+        CASE 
+            WHEN d.status = 'completed' AND f.unit = 'l' THEN f.quantity
+            WHEN d.status = 'completed' AND f.unit = 'ml' THEN f.quantity / 1000.0
+            ELSE 0 
+        END
+    ), 0)::NUMERIC(14,2) AS total_volume_liters,
+    
+    COALESCE(SUM(
+        CASE 
+            WHEN d.status = 'completed' AND f.unit IN ('portion', 'pack', 'piece') THEN f.quantity
+            ELSE 0 
+        END
+    ), 0)::NUMERIC(14,2) AS total_portions,
+
+    -- Total beneficiaries served (total attended attendances across hero & staff)
+    (
+        (SELECT COUNT(*)::BIGINT FROM hero_attendances ha 
+         JOIN donations d2 ON d2.id = ha.donation_id 
+         WHERE ha.status = 'attended' AND d2.deleted_at IS NULL)
+        +
+        (SELECT COUNT(*)::BIGINT FROM staff_attendances sa 
+         JOIN war_slots ws ON ws.id = sa.war_slot_id 
+         JOIN donations d3 ON d3.id = ws.donation_id 
+         WHERE sa.status = 'attended' AND ws.deleted_at IS NULL AND d3.deleted_at IS NULL)
+    )::BIGINT AS total_beneficiaries_served
+FROM donations d
+LEFT JOIN foods f ON f.donation_id = d.id
+WHERE d.deleted_at IS NULL;
+

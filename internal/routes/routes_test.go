@@ -144,6 +144,7 @@ func TestActorBoundariesInRoutes(t *testing.T) {
 
 		// Staff Management (staff.go)
 		{http.MethodGet, "/api/v1/staff", TierStaffOnly},
+		{http.MethodGet, "/api/v1/staff/stats", TierStaffOnly},
 		{http.MethodGet, "/api/v1/staff/00000000-0000-0000-0000-000000009999", TierStaffOnly},
 		{http.MethodPatch, "/api/v1/staff/me", TierStaffOnly},
 		{http.MethodDelete, "/api/v1/staff/me", TierStaffOnly},
@@ -160,6 +161,7 @@ func TestActorBoundariesInRoutes(t *testing.T) {
 		// Sponsors (sponsor.go)
 		{http.MethodGet, "/api/v1/sponsors", TierPublic}, // OptionalAuth allows unauthenticated
 		{http.MethodGet, "/api/v1/sponsors/00000000-0000-0000-0000-000000009999", TierPublic},
+		{http.MethodGet, "/api/v1/sponsors/00000000-0000-0000-0000-000000009999/stats", TierStaffOnly},
 		{http.MethodPost, "/api/v1/sponsors", TierOperationalOnly},
 		{http.MethodPatch, "/api/v1/sponsors/00000000-0000-0000-0000-000000009999", TierOperationalOnly},
 		{http.MethodDelete, "/api/v1/sponsors/00000000-0000-0000-0000-000000009999", TierOperationalOnly},
@@ -187,6 +189,7 @@ func TestActorBoundariesInRoutes(t *testing.T) {
 
 		// Donations & Donation Lifecycles (donation.go)
 		{http.MethodGet, "/api/v1/donations", TierPublic},
+		{http.MethodGet, "/api/v1/donations/stats", TierPublic},
 		{http.MethodGet, "/api/v1/donations/00000000-0000-0000-0000-000000009999", TierPublic},
 		{http.MethodPost, "/api/v1/donations", TierOperationalOnly},
 		{http.MethodPatch, "/api/v1/donations/00000000-0000-0000-0000-000000009999", TierOperationalOnly},

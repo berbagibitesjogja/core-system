@@ -1882,3 +1882,36 @@ func (h *DonationHandler) ListDonationsHandler(w http.ResponseWriter, r *http.Re
 	}
 	response.PaginatedSuccess(w, http.StatusOK, "Donations retrieved successfully", data, meta)
 }
+
+type GlobalDonationStatsResponse struct {
+	TotalDonationsCompleted  int64   `json:"total_donations_completed"`
+	TotalSponsorsActive      int64   `json:"total_sponsors_active"`
+	TotalBeneficiariesServed int64   `json:"total_beneficiaries_served"`
+	TotalWeightKg            float64 `json:"total_weight_kg"`
+	TotalVolumeLiters        float64 `json:"total_volume_liters"`
+	TotalPortions            float64 `json:"total_portions"`
+}
+
+func (h *DonationHandler) GetGlobalDonationStatsHandler(w http.ResponseWriter, r *http.Request) {
+	stats, err := h.queries.GetGlobalDonationStats(r.Context())
+	if err != nil {
+		response.InternalServerError(w, r, err, "Failed to retrieve global donation statistics")
+		return
+	}
+
+	weightKg := NumericToFloat64(stats.TotalWeightKg)
+	volumeLiters := NumericToFloat64(stats.TotalVolumeLiters)
+	portions := NumericToFloat64(stats.TotalPortions)
+
+	resp := GlobalDonationStatsResponse{
+		TotalDonationsCompleted:  stats.TotalDonationsCompleted,
+		TotalSponsorsActive:      stats.TotalSponsorsActive,
+		TotalBeneficiariesServed: stats.TotalBeneficiariesServed,
+		TotalWeightKg:            weightKg,
+		TotalVolumeLiters:        volumeLiters,
+		TotalPortions:            portions,
+	}
+
+	response.Success(w, http.StatusOK, "Global donation statistics retrieved successfully", resp)
+}
+

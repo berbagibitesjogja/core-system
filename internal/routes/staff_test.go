@@ -35,6 +35,7 @@ func TestStaffRoutes(t *testing.T) {
 		path   string
 	}{
 		{"List Staff", http.MethodGet, "/api/v1/staff"},
+		{"Staff Stats", http.MethodGet, "/api/v1/staff/stats"},
 		{"Get Staff", http.MethodGet, "/api/v1/staff/00000000-0000-0000-0000-000000009999"},
 		{"Self Demote Staff", http.MethodPatch, "/api/v1/staff/me"},
 		{"Resign Staff", http.MethodDelete, "/api/v1/staff/me"},
