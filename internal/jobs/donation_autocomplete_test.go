@@ -89,6 +89,14 @@ func TestDonationAutoCompleteJob_RunOnce(t *testing.T) {
 		t.Fatalf("job.RunOnce failed: %v", err)
 	}
 
+	// Always restore seed donations if the test touched any pre-existing seeds
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `
+			UPDATE donations SET status = 'open' 
+			WHERE id = '00000000-0000-0000-0000-000000002005' AND status != 'open'
+		`)
+	})
+
 	// Verify returned IDs contain idOpenPast and idClosedPast
 	completedMap := make(map[uuid.UUID]bool)
 	for _, id := range completedIDs {

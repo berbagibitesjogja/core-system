@@ -16,6 +16,7 @@ import (
 )
 
 func TestReimbursementCRUD(t *testing.T) {
+	t.Parallel()
 	pool := getTestPool(t)
 	defer pool.Close()
 
@@ -283,6 +284,7 @@ func TestReimbursementCRUD(t *testing.T) {
 }
 
 func TestReimbursementListAndFilters(t *testing.T) {
+	t.Parallel()
 	pool := getTestPool(t)
 	defer pool.Close()
 

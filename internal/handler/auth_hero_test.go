@@ -19,6 +19,7 @@ import (
 )
 
 func TestHeroRegisterAndAutoEnroll(t *testing.T) {
+	t.Parallel()
 	pool := getTestPool(t)
 	defer pool.Close()
 
@@ -252,6 +253,7 @@ func TestHeroRegisterAndAutoEnroll(t *testing.T) {
 }
 
 func TestHeroVerifyEmailAndResend(t *testing.T) {
+	t.Parallel()
 	pool := getTestPool(t)
 	defer pool.Close()
 
@@ -566,6 +568,7 @@ func TestHeroVerifyEmailAndResend(t *testing.T) {
 }
 
 func TestAutoEnrollDomainMatchingLogic(t *testing.T) {
+	t.Parallel()
 	pool := getTestPool(t)
 	defer pool.Close()
 

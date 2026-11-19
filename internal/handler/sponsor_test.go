@@ -41,6 +41,7 @@ func setHeroAuth(r *http.Request) *http.Request {
 }
 
 func TestSponsorCRUD(t *testing.T) {
+	t.Parallel()
 	pool := getTestPool(t)
 	defer pool.Close()
 
@@ -315,6 +316,7 @@ func TestSponsorCRUD(t *testing.T) {
 }
 
 func TestSponsorVisibilityAndFiltering(t *testing.T) {
+	t.Parallel()
 	pool := getTestPool(t)
 	defer pool.Close()
 
@@ -501,6 +503,7 @@ func TestSponsorVisibilityAndFiltering(t *testing.T) {
 
 
 func TestPublicSponsorKeyWhitelist(t *testing.T) {
+	t.Parallel()
 	pool := getTestPool(t)
 	defer pool.Close()
 
@@ -668,6 +671,7 @@ func TestPublicSponsorKeyWhitelist(t *testing.T) {
 }
 
 func TestSponsorDefensiveHygiene(t *testing.T) {
+	t.Parallel()
 	pool := getTestPool(t)
 	defer pool.Close()
 

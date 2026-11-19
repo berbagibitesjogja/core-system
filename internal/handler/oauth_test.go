@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -71,6 +72,7 @@ func setupOAuthHandler(t *testing.T) (*OAuthHandler, *mockGoogleService, func())
 }
 
 func TestGoogleLoginHandler(t *testing.T) {
+	t.Parallel()
 	h, _, cleanup := setupOAuthHandler(t)
 	defer cleanup()
 
@@ -133,6 +135,7 @@ func TestGoogleLoginHandler(t *testing.T) {
 }
 
 func TestGoogleCallbackSecurity(t *testing.T) {
+	t.Parallel()
 	h, _, cleanup := setupOAuthHandler(t)
 	defer cleanup()
 
@@ -201,6 +204,7 @@ func TestGoogleCallbackSecurity(t *testing.T) {
 }
 
 func TestGoogleCallbackFlows(t *testing.T) {
+	t.Parallel()
 	h, _, cleanup := setupOAuthHandler(t)
 	defer cleanup()
 
@@ -214,15 +218,15 @@ func TestGoogleCallbackFlows(t *testing.T) {
 		var userID uuid.UUID
 		err := h.pool.QueryRow(context.Background(), `
 			INSERT INTO users (email, name, phone_number, is_active, email_verified_at)
-			VALUES ($1, 'Delivery User', '628999999999', true, NOW())
+			VALUES ($1, 'Delivery User', '628999999991', true, NOW())
 			RETURNING id
 		`, testEmail).Scan(&userID)
 		if err != nil {
 			t.Fatalf("failed to insert test user: %v", err)
 		}
-		defer func() {
+		t.Cleanup(func() {
 			_, _ = h.pool.Exec(context.Background(), "DELETE FROM users WHERE id = $1", userID)
-		}()
+		})
 
 		_, err = h.pool.Exec(context.Background(), `
 			INSERT INTO staff (user_id, division_id, role)
@@ -690,22 +694,25 @@ func TestGoogleCallbackFlows(t *testing.T) {
 }
 
 func TestGoogleDeliveryModes(t *testing.T) {
+	t.Parallel()
 	h, _, cleanup := setupOAuthHandler(t)
 	defer cleanup()
 
-	testEmail := "delivery.mode@example.com"
+	suffix := uuid.New().String()[:8]
+	testEmail := "delivery.mode." + suffix + "@example.com"
+	testPhone := fmt.Sprintf("6289%08d", time.Now().UnixNano()%100000000)
 	var userID uuid.UUID
 	err := h.pool.QueryRow(context.Background(), `
 		INSERT INTO users (email, name, phone_number, is_active)
-		VALUES ($1, 'Delivery User', '628999999999', true)
+		VALUES ($1, 'Delivery User', $2, true)
 		RETURNING id
-	`, testEmail).Scan(&userID)
+	`, testEmail, testPhone).Scan(&userID)
 	if err != nil {
 		t.Fatalf("failed to insert test user: %v", err)
 	}
-	defer func() {
+	t.Cleanup(func() {
 		_, _ = h.pool.Exec(context.Background(), "DELETE FROM users WHERE id = $1", userID)
-	}()
+	})
 
 	_, err = h.pool.Exec(context.Background(), `
 		INSERT INTO staff (user_id, division_id, role)

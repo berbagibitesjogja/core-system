@@ -43,6 +43,7 @@ func setAuthContext(r *http.Request, userID uuid.UUID, role string) *http.Reques
 }
 
 func TestInvitationRoleGuardrails(t *testing.T) {
+	t.Parallel()
 	pool := getTestPool(t)
 	defer pool.Close()
 
@@ -147,6 +148,7 @@ func TestInvitationRoleGuardrails(t *testing.T) {
 }
 
 func TestCreateInvitationValidationAndConstraints(t *testing.T) {
+	t.Parallel()
 	pool := getTestPool(t)
 	defer pool.Close()
 
@@ -193,7 +195,27 @@ func TestCreateInvitationValidationAndConstraints(t *testing.T) {
 	})
 
 	t.Run("inviting existing registered user email rejected with 400 VAL_002", func(t *testing.T) {
-		existingEmail := "it@berbagibitesjogja.com"
+		existingEmail := "active.staff." + uuid.New().String()[:8] + "@berbagibitesjogja.com"
+		var existingUserID uuid.UUID
+		err := pool.QueryRow(context.Background(), `
+			INSERT INTO users (email, name, is_active, email_verified_at)
+			VALUES ($1, 'Active Staff Inv Test', true, NOW())
+			RETURNING id
+		`, existingEmail).Scan(&existingUserID)
+		if err != nil {
+			t.Fatalf("failed to insert existing user: %v", err)
+		}
+		_, err = pool.Exec(context.Background(), `
+			INSERT INTO staff (user_id, division_id, role)
+			VALUES ($1, 2, 'staff')
+		`, existingUserID)
+		if err != nil {
+			t.Fatalf("failed to insert staff: %v", err)
+		}
+		t.Cleanup(func() {
+			_, _ = pool.Exec(context.Background(), "DELETE FROM staff WHERE user_id = $1", existingUserID)
+			_, _ = pool.Exec(context.Background(), "DELETE FROM users WHERE id = $1", existingUserID)
+		})
 
 		payload := CreateInvitationRequest{
 			Email:      existingEmail,
@@ -335,6 +357,7 @@ func TestCreateInvitationValidationAndConstraints(t *testing.T) {
 }
 
 func TestValidateInvitationHandler(t *testing.T) {
+	t.Parallel()
 	pool := getTestPool(t)
 	defer pool.Close()
 
@@ -411,6 +434,7 @@ func TestValidateInvitationHandler(t *testing.T) {
 }
 
 func TestAcceptInvitationHandler(t *testing.T) {
+	t.Parallel()
 	pool := getTestPool(t)
 	defer pool.Close()
 

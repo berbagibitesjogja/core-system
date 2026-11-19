@@ -291,6 +291,18 @@ func TestWarConcurrencySimulationAndEdgeCases(t *testing.T) {
 	})
 
 	t.Run("3. Ban Burn-off Edge Cases: Late mark GREATEST baseline, ineligible category, and active claim loophole", func(t *testing.T) {
+		// Clean up any test-completed donations that might have event_at > NOW()
+		t.Cleanup(func() {
+			_, _ = pool.Exec(context.Background(), `
+				UPDATE donations SET status = 'open' 
+				WHERE id = '00000000-0000-0000-0000-000000002005' AND status != 'open'
+			`)
+		})
+		_, _ = pool.Exec(ctx, `
+			UPDATE donations SET status = 'open' 
+			WHERE id = '00000000-0000-0000-0000-000000002005' AND status != 'open'
+		`)
+
 		// Edge Case A: Late mark absence uses GREATEST(event_at, created_at) baseline
 		// Event A was 7 days ago. Event B completed 3 days ago.
 		eventA := createDonation("Jl. Malioboro Concurrency Edge A", "completed", 20, 10, 10, time.Now().Add(-7*24*time.Hour))

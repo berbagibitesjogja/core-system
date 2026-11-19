@@ -12,6 +12,7 @@ import (
 )
 
 func TestListDivisionsHandler(t *testing.T) {
+	t.Parallel()
 	pool := getTestPool(t)
 	defer pool.Close()
 
