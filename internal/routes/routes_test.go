@@ -150,6 +150,10 @@ func TestActorBoundariesInRoutes(t *testing.T) {
 		{http.MethodPatch, "/api/v1/staff/00000000-0000-0000-0000-000000009999", TierStaffOnly},
 		{http.MethodDelete, "/api/v1/staff/00000000-0000-0000-0000-000000009999", TierSuperAdminOnly}, // KickStaff explicitly requires Super Admin
 
+		// User Self-Profile (user.go)
+		{http.MethodGet, "/api/v1/users/me", TierAuthOnly},
+		{http.MethodPatch, "/api/v1/users/me", TierAuthOnly},
+
 		// Divisions (division.go)
 		{http.MethodGet, "/api/v1/divisions", TierStaffOnly},
 

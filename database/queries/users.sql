@@ -84,6 +84,22 @@ SET password_hash = NULL,
     updated_at = NOW()
 WHERE id = $1 AND deleted_at IS NULL;
 
+-- name: UpdateUserBasicProfile :exec
+UPDATE users
+SET name = $2,
+    phone_number = $3,
+    updated_at = NOW()
+WHERE id = $1 AND deleted_at IS NULL;
+
+-- name: UpdateUserSelfProfile :exec
+UPDATE users
+SET name = $2,
+    phone_number = $3,
+    bio = $4,
+    address = $5,
+    updated_at = NOW()
+WHERE id = $1 AND deleted_at IS NULL;
+
 -- name: UserExists :one
 SELECT EXISTS(
     SELECT 1 FROM users

@@ -290,6 +290,84 @@ func (h *StaffHandler) UpdateStaffHandler(w http.ResponseWriter, r *http.Request
 	finalDivisionID := existingStaff.DivisionID
 	isSelf := (claims.UserID == targetID)
 
+	var updateProfile bool
+	var newName string
+	var newPhone pgtype.Text
+
+	if _, exists := rawMap["name"]; exists {
+		updateProfile = true
+	}
+	if _, exists := rawMap["phone_number"]; exists {
+		updateProfile = true
+	}
+
+	if updateProfile {
+		switch claims.Role {
+		case string(dbgen.UserRoleSuper):
+		case string(dbgen.UserRoleCore):
+			if !isSelf && existingStaff.Role != dbgen.UserRoleStaff {
+				response.SetError(r.Context(), fmt.Errorf("role violation: core user %s attempted to update profile of non-staff %s (%s)", claims.Email, targetID, existingStaff.Role))
+				response.Forbidden(w, r, "Core members can only update staff members or their own profile")
+				return
+			}
+		default:
+			response.SetError(r.Context(), fmt.Errorf("role violation: staff user %s attempted profile update of user %s", claims.Email, targetID))
+			response.Forbidden(w, r, "Staff members are not permitted to update other users' profiles")
+			return
+		}
+
+		targetUser, err := h.queries.GetUserWithRolesByID(r.Context(), targetID)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				response.NotFound(w, r, "Staff user not found")
+				return
+			}
+			response.InternalServerError(w, r, err, "Failed to lookup staff user profile")
+			return
+		}
+		newName = targetUser.Name
+		newPhone = targetUser.PhoneNumber
+
+		fieldErrors := make(map[string]string)
+
+		if rawName, exists := rawMap["name"]; exists {
+			var n string
+			if err := json.Unmarshal(rawName, &n); err != nil {
+				fieldErrors["name"] = "Name must be a valid string"
+			} else {
+				trimmedName := strings.TrimSpace(n)
+				if trimmedName == "" {
+					fieldErrors["name"] = "Name cannot be empty"
+				} else if len(trimmedName) > 255 {
+					fieldErrors["name"] = "Name cannot exceed 255 characters"
+				} else {
+					newName = trimmedName
+				}
+			}
+		}
+
+		if rawPhone, exists := rawMap["phone_number"]; exists {
+			var p *string
+			if err := json.Unmarshal(rawPhone, &p); err != nil {
+				fieldErrors["phone_number"] = "Phone number must be a valid string or null"
+			} else if p == nil || strings.TrimSpace(*p) == "" {
+				newPhone = pgtype.Text{Valid: false}
+			} else {
+				trimmedPhone := strings.TrimSpace(*p)
+				if len(trimmedPhone) > 20 {
+					fieldErrors["phone_number"] = "Phone number cannot exceed 20 characters"
+				} else {
+					newPhone = pgtype.Text{String: trimmedPhone, Valid: true}
+				}
+			}
+		}
+
+		if len(fieldErrors) > 0 {
+			response.BadRequest(w, r, "VAL_001", "Validation failed", fieldErrors)
+			return
+		}
+	}
+
 	if rawDiv, exists := rawMap["division_id"]; exists {
 		var newDivID int32
 		if err := json.Unmarshal(rawDiv, &newDivID); err != nil {
@@ -403,6 +481,21 @@ func (h *StaffHandler) UpdateStaffHandler(w http.ResponseWriter, r *http.Request
 	}()
 
 	qtx := h.queries.WithTx(tx)
+
+	if updateProfile {
+		err = qtx.UpdateUserBasicProfile(r.Context(), dbgen.UpdateUserBasicProfileParams{
+			ID:          targetID,
+			Name:        newName,
+			PhoneNumber: newPhone,
+		})
+		if err != nil {
+			if response.HandleDBError(w, r, err) {
+				return
+			}
+			response.InternalServerError(w, r, err, "Failed to update staff user profile")
+			return
+		}
+	}
 
 	_, err = qtx.UpdateStaffRoleAndDivision(r.Context(), dbgen.UpdateStaffRoleAndDivisionParams{
 		UserID:     targetID,

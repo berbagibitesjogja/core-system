@@ -899,3 +899,273 @@ func TestSelfDemotionAndResignation(t *testing.T) {
 		}
 	})
 }
+
+func TestUpdateStaffProfileAndRBAC(t *testing.T) {
+	pool := getTestPool(t)
+	defer pool.Close()
+
+	cfg := config.LoadConfig()
+	h := NewStaffHandler(pool, &cfg)
+
+	uid := uuid.NewString()[:8]
+	superEmail := fmt.Sprintf("super_prof_%s@example.com", uid)
+	superID := createTestStaffUser(t, pool, superEmail, "Super Profile Admin", "super", 1)
+
+	core1Email := fmt.Sprintf("core1_prof_%s@example.com", uid)
+	core1ID := createTestStaffUser(t, pool, core1Email, "Core One", "core", 1)
+
+	core2Email := fmt.Sprintf("core2_prof_%s@example.com", uid)
+	core2ID := createTestStaffUser(t, pool, core2Email, "Core Two", "core", 2)
+
+	staffEmail := fmt.Sprintf("staff_prof_%s@example.com", uid)
+	staffID := createTestStaffUser(t, pool, staffEmail, "Staff Profile User", "staff", 1)
+
+	otherStaffEmail := fmt.Sprintf("staff2_prof_%s@example.com", uid)
+	otherStaffID := createTestStaffUser(t, pool, otherStaffEmail, "Staff Two", "staff", 1)
+
+	t.Run("Super updates staff name and phone -> 200 OK", func(t *testing.T) {
+		newPhone := fmt.Sprintf("6281%08d", testStaffPhoneSeq.Add(1)%100000000)
+		body := map[string]interface{}{
+			"name":         "Staff Renamed By Super",
+			"phone_number": newPhone,
+		}
+		bodyBytes, _ := json.Marshal(body)
+
+		req := httptest.NewRequest(http.MethodPatch, "/api/v1/staff/"+staffID.String(), bytes.NewReader(bodyBytes))
+		req.SetPathValue("id", staffID.String())
+		req = setStaffClaims(req, superID, superEmail, "super", 1)
+		rec := httptest.NewRecorder()
+
+		h.UpdateStaffHandler(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200 OK, got %d. Body: %s", rec.Code, rec.Body.String())
+		}
+
+		var resp response.Response
+		_ = json.Unmarshal(rec.Body.Bytes(), &resp)
+		dataBytes, _ := json.Marshal(resp.Data)
+		var member StaffMemberResponse
+		_ = json.Unmarshal(dataBytes, &member)
+
+		if member.Name != "Staff Renamed By Super" {
+			t.Errorf("expected name 'Staff Renamed By Super', got %s", member.Name)
+		}
+		if member.PhoneNumber == nil || *member.PhoneNumber != newPhone {
+			t.Errorf("expected phone %s, got %v", newPhone, member.PhoneNumber)
+		}
+	})
+
+	t.Run("Super updates Core name and phone -> 200 OK", func(t *testing.T) {
+		newPhone := fmt.Sprintf("6281%08d", testStaffPhoneSeq.Add(1)%100000000)
+		body := map[string]interface{}{
+			"name":         "Core Renamed By Super",
+			"phone_number": newPhone,
+		}
+		bodyBytes, _ := json.Marshal(body)
+
+		req := httptest.NewRequest(http.MethodPatch, "/api/v1/staff/"+core2ID.String(), bytes.NewReader(bodyBytes))
+		req.SetPathValue("id", core2ID.String())
+		req = setStaffClaims(req, superID, superEmail, "super", 1)
+		rec := httptest.NewRecorder()
+
+		h.UpdateStaffHandler(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200 OK, got %d. Body: %s", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("Core updates self name and phone via /api/v1/staff/me -> 200 OK", func(t *testing.T) {
+		newPhone := fmt.Sprintf("6281%08d", testStaffPhoneSeq.Add(1)%100000000)
+		body := map[string]interface{}{
+			"name":         "Core Self Updated",
+			"phone_number": newPhone,
+		}
+		bodyBytes, _ := json.Marshal(body)
+
+		req := httptest.NewRequest(http.MethodPatch, "/api/v1/staff/me", bytes.NewReader(bodyBytes))
+		req.SetPathValue("id", "me")
+		req = setStaffClaims(req, core1ID, core1Email, "core", 1)
+		rec := httptest.NewRecorder()
+
+		h.UpdateStaffHandler(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200 OK, got %d. Body: %s", rec.Code, rec.Body.String())
+		}
+
+		var resp response.Response
+		_ = json.Unmarshal(rec.Body.Bytes(), &resp)
+		dataBytes, _ := json.Marshal(resp.Data)
+		var tokenResp AuthTokenResponse
+		_ = json.Unmarshal(dataBytes, &tokenResp)
+
+		if tokenResp.User.Name != "Core Self Updated" {
+			t.Errorf("expected updated name 'Core Self Updated', got %s", tokenResp.User.Name)
+		}
+		if tokenResp.User.PhoneNumber != newPhone {
+			t.Errorf("expected updated phone %s, got %s", newPhone, tokenResp.User.PhoneNumber)
+		}
+	})
+
+	t.Run("Core updates staff member name and phone -> 200 OK", func(t *testing.T) {
+		newPhone := fmt.Sprintf("6281%08d", testStaffPhoneSeq.Add(1)%100000000)
+		body := map[string]interface{}{
+			"name":         "Staff Updated By Core",
+			"phone_number": newPhone,
+		}
+		bodyBytes, _ := json.Marshal(body)
+
+		req := httptest.NewRequest(http.MethodPatch, "/api/v1/staff/"+staffID.String(), bytes.NewReader(bodyBytes))
+		req.SetPathValue("id", staffID.String())
+		req = setStaffClaims(req, core1ID, core1Email, "core", 1)
+		rec := httptest.NewRecorder()
+
+		h.UpdateStaffHandler(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200 OK, got %d. Body: %s", rec.Code, rec.Body.String())
+		}
+
+		var resp response.Response
+		_ = json.Unmarshal(rec.Body.Bytes(), &resp)
+		dataBytes, _ := json.Marshal(resp.Data)
+		var member StaffMemberResponse
+		_ = json.Unmarshal(dataBytes, &member)
+
+		if member.Name != "Staff Updated By Core" {
+			t.Errorf("expected name 'Staff Updated By Core', got %s", member.Name)
+		}
+	})
+
+	t.Run("Core attempts to update another Core -> 403 Forbidden", func(t *testing.T) {
+		body := map[string]interface{}{
+			"name": "Unauthorized Name Change",
+		}
+		bodyBytes, _ := json.Marshal(body)
+
+		req := httptest.NewRequest(http.MethodPatch, "/api/v1/staff/"+core2ID.String(), bytes.NewReader(bodyBytes))
+		req.SetPathValue("id", core2ID.String())
+		req = setStaffClaims(req, core1ID, core1Email, "core", 1)
+		rec := httptest.NewRecorder()
+
+		h.UpdateStaffHandler(rec, req)
+
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("expected 403 Forbidden, got %d. Body: %s", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("Core attempts to update a Super Admin -> 403 Forbidden", func(t *testing.T) {
+		body := map[string]interface{}{
+			"name": "Core Trying To Update Super",
+		}
+		bodyBytes, _ := json.Marshal(body)
+
+		req := httptest.NewRequest(http.MethodPatch, "/api/v1/staff/"+superID.String(), bytes.NewReader(bodyBytes))
+		req.SetPathValue("id", superID.String())
+		req = setStaffClaims(req, core1ID, core1Email, "core", 1)
+		rec := httptest.NewRecorder()
+
+		h.UpdateStaffHandler(rec, req)
+
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("expected 403 Forbidden, got %d. Body: %s", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("Staff attempts to update another staff member -> 403 Forbidden", func(t *testing.T) {
+		body := map[string]interface{}{
+			"name": "Peer Update Forbidden",
+		}
+		bodyBytes, _ := json.Marshal(body)
+
+		req := httptest.NewRequest(http.MethodPatch, "/api/v1/staff/"+otherStaffID.String(), bytes.NewReader(bodyBytes))
+		req.SetPathValue("id", otherStaffID.String())
+		req = setStaffClaims(req, staffID, staffEmail, "staff", 1)
+		rec := httptest.NewRecorder()
+
+		h.UpdateStaffHandler(rec, req)
+
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("expected 403 Forbidden, got %d. Body: %s", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("Validation: empty name fails with 400 VAL_001", func(t *testing.T) {
+		body := map[string]interface{}{
+			"name": "   ",
+		}
+		bodyBytes, _ := json.Marshal(body)
+
+		req := httptest.NewRequest(http.MethodPatch, "/api/v1/staff/"+staffID.String(), bytes.NewReader(bodyBytes))
+		req.SetPathValue("id", staffID.String())
+		req = setStaffClaims(req, superID, superEmail, "super", 1)
+		rec := httptest.NewRecorder()
+
+		h.UpdateStaffHandler(rec, req)
+
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("expected 400 Bad Request, got %d. Body: %s", rec.Code, rec.Body.String())
+		}
+		var resp response.Response
+		_ = json.Unmarshal(rec.Body.Bytes(), &resp)
+		if resp.Code != "VAL_001" {
+			t.Errorf("expected code VAL_001, got %s", resp.Code)
+		}
+	})
+
+	t.Run("Validation: phone exceeding 20 chars fails with 400 VAL_001", func(t *testing.T) {
+		body := map[string]interface{}{
+			"phone_number": "6281234567890123456789", // 22 chars
+		}
+		bodyBytes, _ := json.Marshal(body)
+
+		req := httptest.NewRequest(http.MethodPatch, "/api/v1/staff/"+staffID.String(), bytes.NewReader(bodyBytes))
+		req.SetPathValue("id", staffID.String())
+		req = setStaffClaims(req, superID, superEmail, "super", 1)
+		rec := httptest.NewRecorder()
+
+		h.UpdateStaffHandler(rec, req)
+
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("expected 400 Bad Request, got %d. Body: %s", rec.Code, rec.Body.String())
+		}
+		var resp response.Response
+		_ = json.Unmarshal(rec.Body.Bytes(), &resp)
+		if resp.Code != "VAL_001" {
+			t.Errorf("expected code VAL_001, got %s", resp.Code)
+		}
+	})
+
+	t.Run("Integrity: duplicate phone collision returns 400 VAL_002", func(t *testing.T) {
+		// Retrieve existing phone number of otherStaffID
+		var existingOtherPhone string
+		err := pool.QueryRow(context.Background(), "SELECT phone_number FROM users WHERE id = $1", otherStaffID).Scan(&existingOtherPhone)
+		if err != nil || existingOtherPhone == "" {
+			t.Fatalf("failed to retrieve other staff phone: %v", err)
+		}
+
+		body := map[string]interface{}{
+			"phone_number": existingOtherPhone,
+		}
+		bodyBytes, _ := json.Marshal(body)
+
+		req := httptest.NewRequest(http.MethodPatch, "/api/v1/staff/"+staffID.String(), bytes.NewReader(bodyBytes))
+		req.SetPathValue("id", staffID.String())
+		req = setStaffClaims(req, superID, superEmail, "super", 1)
+		rec := httptest.NewRecorder()
+
+		h.UpdateStaffHandler(rec, req)
+
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("expected 400 Bad Request for duplicate phone, got %d. Body: %s", rec.Code, rec.Body.String())
+		}
+		var resp response.Response
+		_ = json.Unmarshal(rec.Body.Bytes(), &resp)
+		if resp.Code != "VAL_002" {
+			t.Errorf("expected code VAL_002, got %s", resp.Code)
+		}
+	})
+}

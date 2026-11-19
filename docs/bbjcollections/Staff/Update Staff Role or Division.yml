@@ -1,5 +1,5 @@
 info:
-  name: Update Staff Role or Division
+  name: Update Staff
   type: http
   seq: 3
 
@@ -8,15 +8,23 @@ http:
   url: "{{base_url}}/staff/:id"
   params:
     - name: id
-      value: 00000000-0000-0000-0000-000000000002
+      value: 00000000-0000-0000-0000-000000000004
       type: path
   body:
     type: json
     data: |-
       {
-        "role": "core",
+        "name": "Managerial Staff",
+        "phone_number": "620000000004",
+        "role": "staff",
         "division_id": 2
       }
+      // {
+      //   "name"?: max 255
+      //   "phone_number"?: max 20, unique
+      //   "role"?: super, core, staff
+      //   "division_id"?: int > 0
+      // }
   auth: inherit
 
 settings:

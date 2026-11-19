@@ -256,9 +256,9 @@ Retrieves profile, contact, and division details for a specific active staff mem
 
 ---
 
-### 4.3 Update Staff Role or Division
+### 4.3 Update Staff Profile, Role, or Division
 
-Mutates a staff member's role and/or division assignment. Enforces the complete transition governance matrix, division boundaries for Core members, and the Last Super lockout check. Target user sessions are revoked upon successful update.
+Mutates a staff member's basic profile (`name`, `phone_number`), role, and/or division assignment. Enforces the complete transition governance matrix, division boundaries for Core members, and the Last Super lockout check. Target user sessions are revoked upon successful update.
 
 * **Method:** `PATCH`
 * **Path:** `/api/v1/staff/:id`
@@ -273,6 +273,8 @@ Mutates a staff member's role and/or division assignment. Enforces the complete 
 #### Request Body
 ```json
 {
+  "name": "Managerial Staff",
+  "phone_number": "620000000004",
   "role": "core",
   "division_id": 2
 }
@@ -280,10 +282,12 @@ Mutates a staff member's role and/or division assignment. Enforces the complete 
 
 | Field | Type | Required | Rules & Constraints |
 | :--- | :--- | :--- | :--- |
+| `name` | string | Optional* | 1 to 255 characters. Cannot be empty or whitespace-only (`VAL_001`). Super can edit anyone; Core can edit self or staff members. |
+| `phone_number` | string or null | Optional* | Max 20 characters. Must be unique across active accounts (`VAL_002`). |
 | `role` | string | Optional* | Must be `'super'`, `'core'`, or `'staff'`. Must differ from target's current role. |
 | `division_id` | integer | Optional* | Valid division ID (1-4). Modifying this field strictly requires `caller.Role == "super"`. |
 
-*\*At least one of `role` or `division_id` must be provided.*
+*\*At least one field must be provided.*
 
 #### Responses
 
