@@ -48,10 +48,11 @@ FROM donations d
 WHERE d.deleted_at IS NULL
   AND d.hide_from_public = FALSE
   AND (d.status = 'open' OR d.status = 'closed')
+  AND ($1::uuid IS NULL OR d.sponsor_id = $1)
 `
 
-func (q *Queries) CountDonationsPublicOpen(ctx context.Context) (int64, error) {
-	row := q.db.QueryRow(ctx, countDonationsPublicOpen)
+func (q *Queries) CountDonationsPublicOpen(ctx context.Context, sponsorID pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countDonationsPublicOpen, sponsorID)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -64,10 +65,16 @@ WHERE d.deleted_at IS NULL
   AND d.hide_from_public = FALSE
   AND d.status = 'completed'
   AND d.event_at >= $1
+  AND ($2::uuid IS NULL OR d.sponsor_id = $2)
 `
 
-func (q *Queries) CountDonationsPublicPast(ctx context.Context, eventAt time.Time) (int64, error) {
-	row := q.db.QueryRow(ctx, countDonationsPublicPast, eventAt)
+type CountDonationsPublicPastParams struct {
+	EventAt   time.Time
+	SponsorID pgtype.UUID
+}
+
+func (q *Queries) CountDonationsPublicPast(ctx context.Context, arg CountDonationsPublicPastParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countDonationsPublicPast, arg.EventAt, arg.SponsorID)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -80,15 +87,17 @@ JOIN sponsors s ON s.id = d.sponsor_id
 WHERE d.deleted_at IS NULL
   AND ($1::donation_status IS NULL OR d.status = $1)
   AND ($2::text IS NULL OR d.address ILIKE '%' || $2 || '%' ESCAPE '\' OR s.name ILIKE '%' || $2 || '%' ESCAPE '\')
+  AND ($3::uuid IS NULL OR d.sponsor_id = $3)
 `
 
 type CountDonationsStaffParams struct {
-	Status NullDonationStatus
-	Search pgtype.Text
+	Status    NullDonationStatus
+	Search    pgtype.Text
+	SponsorID pgtype.UUID
 }
 
 func (q *Queries) CountDonationsStaff(ctx context.Context, arg CountDonationsStaffParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countDonationsStaff, arg.Status, arg.Search)
+	row := q.db.QueryRow(ctx, countDonationsStaff, arg.Status, arg.Search, arg.SponsorID)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -308,13 +317,15 @@ JOIN sponsors s ON s.id = d.sponsor_id
 WHERE d.deleted_at IS NULL
   AND d.hide_from_public = FALSE
   AND (d.status = 'open' OR d.status = 'closed')
+  AND ($3::uuid IS NULL OR d.sponsor_id = $3)
 ORDER BY d.event_at ASC
 LIMIT $1 OFFSET $2
 `
 
 type ListDonationsPublicOpenParams struct {
-	Limit  int32
-	Offset int32
+	Limit     int32
+	Offset    int32
+	SponsorID pgtype.UUID
 }
 
 type ListDonationsPublicOpenRow struct {
@@ -337,7 +348,7 @@ type ListDonationsPublicOpenRow struct {
 }
 
 func (q *Queries) ListDonationsPublicOpen(ctx context.Context, arg ListDonationsPublicOpenParams) ([]ListDonationsPublicOpenRow, error) {
-	rows, err := q.db.Query(ctx, listDonationsPublicOpen, arg.Limit, arg.Offset)
+	rows, err := q.db.Query(ctx, listDonationsPublicOpen, arg.Limit, arg.Offset, arg.SponsorID)
 	if err != nil {
 		return nil, err
 	}
@@ -388,14 +399,16 @@ WHERE d.deleted_at IS NULL
   AND d.hide_from_public = FALSE
   AND d.status = 'completed'
   AND d.event_at >= $1
+  AND ($4::uuid IS NULL OR d.sponsor_id = $4)
 ORDER BY d.event_at DESC
 LIMIT $2 OFFSET $3
 `
 
 type ListDonationsPublicPastParams struct {
-	EventAt time.Time
-	Limit   int32
-	Offset  int32
+	EventAt   time.Time
+	Limit     int32
+	Offset    int32
+	SponsorID pgtype.UUID
 }
 
 type ListDonationsPublicPastRow struct {
@@ -418,7 +431,12 @@ type ListDonationsPublicPastRow struct {
 }
 
 func (q *Queries) ListDonationsPublicPast(ctx context.Context, arg ListDonationsPublicPastParams) ([]ListDonationsPublicPastRow, error) {
-	rows, err := q.db.Query(ctx, listDonationsPublicPast, arg.EventAt, arg.Limit, arg.Offset)
+	rows, err := q.db.Query(ctx, listDonationsPublicPast,
+		arg.EventAt,
+		arg.Limit,
+		arg.Offset,
+		arg.SponsorID,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -474,15 +492,17 @@ LEFT JOIN users u ON u.id = d.created_by
 WHERE d.deleted_at IS NULL
   AND ($3::donation_status IS NULL OR d.status = $3)
   AND ($4::text IS NULL OR d.address ILIKE '%' || $4 || '%' ESCAPE '\' OR s.name ILIKE '%' || $4 || '%' ESCAPE '\')
+  AND ($5::uuid IS NULL OR d.sponsor_id = $5)
 ORDER BY d.event_at DESC
 LIMIT $1 OFFSET $2
 `
 
 type ListDonationsStaffParams struct {
-	Limit  int32
-	Offset int32
-	Status NullDonationStatus
-	Search pgtype.Text
+	Limit     int32
+	Offset    int32
+	Status    NullDonationStatus
+	Search    pgtype.Text
+	SponsorID pgtype.UUID
 }
 
 type ListDonationsStaffRow struct {
@@ -519,6 +539,7 @@ func (q *Queries) ListDonationsStaff(ctx context.Context, arg ListDonationsStaff
 		arg.Offset,
 		arg.Status,
 		arg.Search,
+		arg.SponsorID,
 	)
 	if err != nil {
 		return nil, err

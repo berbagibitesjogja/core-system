@@ -98,6 +98,7 @@ LEFT JOIN users u ON u.id = d.created_by
 WHERE d.deleted_at IS NULL
   AND (sqlc.narg('status')::donation_status IS NULL OR d.status = sqlc.narg('status'))
   AND (sqlc.narg('search')::text IS NULL OR d.address ILIKE '%' || sqlc.narg('search') || '%' ESCAPE '\' OR s.name ILIKE '%' || sqlc.narg('search') || '%' ESCAPE '\')
+  AND (sqlc.narg('sponsor_id')::uuid IS NULL OR d.sponsor_id = sqlc.narg('sponsor_id'))
 ORDER BY d.event_at DESC
 LIMIT $1 OFFSET $2;
 
@@ -107,7 +108,8 @@ FROM donations d
 JOIN sponsors s ON s.id = d.sponsor_id
 WHERE d.deleted_at IS NULL
   AND (sqlc.narg('status')::donation_status IS NULL OR d.status = sqlc.narg('status'))
-  AND (sqlc.narg('search')::text IS NULL OR d.address ILIKE '%' || sqlc.narg('search') || '%' ESCAPE '\' OR s.name ILIKE '%' || sqlc.narg('search') || '%' ESCAPE '\');
+  AND (sqlc.narg('search')::text IS NULL OR d.address ILIKE '%' || sqlc.narg('search') || '%' ESCAPE '\' OR s.name ILIKE '%' || sqlc.narg('search') || '%' ESCAPE '\')
+  AND (sqlc.narg('sponsor_id')::uuid IS NULL OR d.sponsor_id = sqlc.narg('sponsor_id'));
 
 -- name: ListDonationsPublicOpen :many
 SELECT
@@ -123,6 +125,7 @@ JOIN sponsors s ON s.id = d.sponsor_id
 WHERE d.deleted_at IS NULL
   AND d.hide_from_public = FALSE
   AND (d.status = 'open' OR d.status = 'closed')
+  AND (sqlc.narg('sponsor_id')::uuid IS NULL OR d.sponsor_id = sqlc.narg('sponsor_id'))
 ORDER BY d.event_at ASC
 LIMIT $1 OFFSET $2;
 
@@ -131,7 +134,8 @@ SELECT COUNT(*)
 FROM donations d
 WHERE d.deleted_at IS NULL
   AND d.hide_from_public = FALSE
-  AND (d.status = 'open' OR d.status = 'closed');
+  AND (d.status = 'open' OR d.status = 'closed')
+  AND (sqlc.narg('sponsor_id')::uuid IS NULL OR d.sponsor_id = sqlc.narg('sponsor_id'));
 
 -- name: ListDonationsPublicPast :many
 SELECT
@@ -148,6 +152,7 @@ WHERE d.deleted_at IS NULL
   AND d.hide_from_public = FALSE
   AND d.status = 'completed'
   AND d.event_at >= $1
+  AND (sqlc.narg('sponsor_id')::uuid IS NULL OR d.sponsor_id = sqlc.narg('sponsor_id'))
 ORDER BY d.event_at DESC
 LIMIT $2 OFFSET $3;
 
@@ -157,7 +162,8 @@ FROM donations d
 WHERE d.deleted_at IS NULL
   AND d.hide_from_public = FALSE
   AND d.status = 'completed'
-  AND d.event_at >= $1;
+  AND d.event_at >= $1
+  AND (sqlc.narg('sponsor_id')::uuid IS NULL OR d.sponsor_id = sqlc.narg('sponsor_id'));
 
 -- name: TryAdvisoryXactLock :one
 SELECT pg_try_advisory_xact_lock($1::bigint) AS locked;

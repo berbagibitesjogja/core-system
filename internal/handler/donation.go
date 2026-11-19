@@ -1515,6 +1515,18 @@ func (h *DonationHandler) ListDonationsHandler(w http.ResponseWriter, r *http.Re
 	claims, ok := middleware.GetClaims(r.Context())
 	isStaff := ok && claims != nil && claims.IsStaff
 
+	var sponsorIDParam pgtype.UUID
+	if sID := strings.TrimSpace(query.Get("sponsor_id")); sID != "" {
+		parsedUUID, err := uuid.Parse(sID)
+		if err != nil {
+			response.BadRequest(w, r, "VAL_001", "Invalid sponsor_id format", map[string]string{
+				"sponsor_id": "Must be a valid UUID",
+			})
+			return
+		}
+		sponsorIDParam = pgtype.UUID{Bytes: parsedUUID, Valid: true}
+	}
+
 	if isStaff {
 
 		var statusParam dbgen.NullDonationStatus
@@ -1542,8 +1554,9 @@ func (h *DonationHandler) ListDonationsHandler(w http.ResponseWriter, r *http.Re
 		}
 
 		total, err := h.queries.CountDonationsStaff(r.Context(), dbgen.CountDonationsStaffParams{
-			Status: statusParam,
-			Search: searchParam,
+			Status:    statusParam,
+			Search:    searchParam,
+			SponsorID: sponsorIDParam,
 		})
 		if err != nil {
 			response.InternalServerError(w, r, err, "Failed to count donations")
@@ -1552,10 +1565,11 @@ func (h *DonationHandler) ListDonationsHandler(w http.ResponseWriter, r *http.Re
 
 		offset := int32((page - 1) * limit)
 		donations, err := h.queries.ListDonationsStaff(r.Context(), dbgen.ListDonationsStaffParams{
-			Limit:  int32(limit),
-			Offset: offset,
-			Status: statusParam,
-			Search: searchParam,
+			Limit:     int32(limit),
+			Offset:    offset,
+			Status:    statusParam,
+			Search:    searchParam,
+			SponsorID: sponsorIDParam,
 		})
 		if err != nil {
 			response.InternalServerError(w, r, err, "Failed to list donations")
@@ -1693,7 +1707,10 @@ func (h *DonationHandler) ListDonationsHandler(w http.ResponseWriter, r *http.Re
 
 	if st == "completed" {
 		cutoff := time.Now().Add(-h.cfg.Donation.PastDaysWindow)
-		tCount, err := h.queries.CountDonationsPublicPast(r.Context(), cutoff)
+		tCount, err := h.queries.CountDonationsPublicPast(r.Context(), dbgen.CountDonationsPublicPastParams{
+			EventAt:   cutoff,
+			SponsorID: sponsorIDParam,
+		})
 		if err != nil {
 			response.InternalServerError(w, r, err, "Failed to count past donations")
 			return
@@ -1701,9 +1718,10 @@ func (h *DonationHandler) ListDonationsHandler(w http.ResponseWriter, r *http.Re
 		total = tCount
 
 		pastDonations, err := h.queries.ListDonationsPublicPast(r.Context(), dbgen.ListDonationsPublicPastParams{
-			EventAt: cutoff,
-			Limit:   int32(limit),
-			Offset:  offset,
+			EventAt:   cutoff,
+			Limit:     int32(limit),
+			Offset:    offset,
+			SponsorID: sponsorIDParam,
 		})
 		if err != nil {
 			response.InternalServerError(w, r, err, "Failed to list past donations")
@@ -1733,7 +1751,7 @@ func (h *DonationHandler) ListDonationsHandler(w http.ResponseWriter, r *http.Re
 		}
 	} else {
 
-		tCount, err := h.queries.CountDonationsPublicOpen(r.Context())
+		tCount, err := h.queries.CountDonationsPublicOpen(r.Context(), sponsorIDParam)
 		if err != nil {
 			response.InternalServerError(w, r, err, "Failed to count active donations")
 			return
@@ -1741,8 +1759,9 @@ func (h *DonationHandler) ListDonationsHandler(w http.ResponseWriter, r *http.Re
 		total = tCount
 
 		openDonations, err := h.queries.ListDonationsPublicOpen(r.Context(), dbgen.ListDonationsPublicOpenParams{
-			Limit:  int32(limit),
-			Offset: offset,
+			Limit:     int32(limit),
+			Offset:    offset,
+			SponsorID: sponsorIDParam,
 		})
 		if err != nil {
 			response.InternalServerError(w, r, err, "Failed to list active donations")

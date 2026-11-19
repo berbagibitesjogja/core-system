@@ -102,6 +102,7 @@ Retrieves a paginated list of food donations.
 | `limit` | integer | No | `20` | Records per page (maximum `100`, bounded dynamically by `PAGINATION_MAX_LIMIT`). |
 | `status` | string | No | `open` (public) / `all` (staff) | Filter by status. Public callers accept `open` or `completed`. Staff accept any status. |
 | `search` | string | No | `null` | Substring match against address and sponsor name (staff only). Wildcard characters `\`, `%`, and `_` are escaped automatically. |
+| `sponsor_id` | string (UUID) | No | `null` | Filter donations belonging to a specific sponsor. Must be a valid UUID (`VAL_001` if malformed). Supported for both staff and public reads. |
 
 #### Responses
 

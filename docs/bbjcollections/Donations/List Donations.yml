@@ -5,7 +5,7 @@ info:
 
 http:
   method: GET
-  url: "{{base_url}}/donations?page=1&limit=10&status=open&search="
+  url: "{{base_url}}/donations?page=1&limit=10&status=open&search=&sponsor_id=00000000-0000-0000-0000-000000001002"
   params:
     - name: page
       value: "1"
@@ -19,6 +19,9 @@ http:
     - name: search
       value: ""
       type: query
+    - name: sponsor_id
+      value: 00000000-0000-0000-0000-000000001002
+      type: query
   auth: inherit
 
 settings:
@@ -28,7 +31,7 @@ settings:
   maxRedirects: 5
 
 examples:
-  - name: 200 Public (Hero / Public)
+  - name: 200 Public
     request:
       url: "{{base_url}}/donations?page=1&limit=10&status=open&search="
       method: GET
@@ -97,7 +100,7 @@ examples:
               "total_pages": 1
             }
           }
-  - name: 200 Staff (Backoffice)
+  - name: 200 Staff
     request:
       url: "{{base_url}}/donations?page=1&limit=10&status=&search="
       method: GET

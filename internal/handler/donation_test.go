@@ -1394,6 +1394,102 @@ func TestListDonationsHandler(t *testing.T) {
 			t.Errorf("expected code VAL_001, got %s", resp.Code)
 		}
 	})
+
+	t.Run("Filter by sponsor_id returns only donations from target sponsor", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/v1/donations?sponsor_id=%s", unhiddenSponsorID.String()), nil)
+		req = setStaffAuth(req)
+		rec := httptest.NewRecorder()
+
+		h.ListDonationsHandler(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200 OK, got %d. Body: %s", rec.Code, rec.Body.String())
+		}
+
+		var resp response.Response
+		_ = json.Unmarshal(rec.Body.Bytes(), &resp)
+		dataBytes, _ := json.Marshal(resp.Data)
+		var donations []DonationStaffResponse
+		_ = json.Unmarshal(dataBytes, &donations)
+
+		if len(donations) == 0 {
+			t.Fatalf("expected at least 1 donation for unhidden sponsor, got 0")
+		}
+		for _, d := range donations {
+			if d.Sponsor.ID != unhiddenSponsorID.String() {
+				t.Errorf("expected sponsor ID %s, got %s", unhiddenSponsorID.String(), d.Sponsor.ID)
+			}
+		}
+	})
+
+	t.Run("Filter by sponsor_id and status=draft composes accurately", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/v1/donations?sponsor_id=%s&status=draft", unhiddenSponsorID.String()), nil)
+		req = setStaffAuth(req)
+		rec := httptest.NewRecorder()
+
+		h.ListDonationsHandler(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200 OK, got %d. Body: %s", rec.Code, rec.Body.String())
+		}
+
+		var resp response.Response
+		_ = json.Unmarshal(rec.Body.Bytes(), &resp)
+		dataBytes, _ := json.Marshal(resp.Data)
+		var donations []DonationStaffResponse
+		_ = json.Unmarshal(dataBytes, &donations)
+
+		for _, d := range donations {
+			if d.Sponsor.ID != unhiddenSponsorID.String() {
+				t.Errorf("expected sponsor ID %s, got %s", unhiddenSponsorID.String(), d.Sponsor.ID)
+			}
+			if d.Status != "draft" {
+				t.Errorf("expected status 'draft', got %s", d.Status)
+			}
+		}
+	})
+
+	t.Run("Filter by malformed sponsor_id returns 400 VAL_001", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/donations?sponsor_id=not-a-valid-uuid", nil)
+		req = setStaffAuth(req)
+		rec := httptest.NewRecorder()
+
+		h.ListDonationsHandler(rec, req)
+
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("expected 400 Bad Request, got %d", rec.Code)
+		}
+		var resp response.Response
+		_ = json.Unmarshal(rec.Body.Bytes(), &resp)
+		if resp.Code != "VAL_001" {
+			t.Errorf("expected code VAL_001, got %s", resp.Code)
+		}
+	})
+
+	t.Run("Filter by non-existent sponsor_id returns 200 with empty array", func(t *testing.T) {
+		nonExistentUUID := uuid.NewString()
+		req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/v1/donations?sponsor_id=%s", nonExistentUUID), nil)
+		req = setStaffAuth(req)
+		rec := httptest.NewRecorder()
+
+		h.ListDonationsHandler(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200 OK, got %d", rec.Code)
+		}
+		var resp response.Response
+		_ = json.Unmarshal(rec.Body.Bytes(), &resp)
+		dataBytes, _ := json.Marshal(resp.Data)
+		var donations []DonationStaffResponse
+		_ = json.Unmarshal(dataBytes, &donations)
+
+		if len(donations) != 0 {
+			t.Errorf("expected 0 donations, got %d", len(donations))
+		}
+		if resp.Meta.Total != 0 {
+			t.Errorf("expected total 0, got %d", resp.Meta.Total)
+		}
+	})
 }
 
 
