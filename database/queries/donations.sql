@@ -11,14 +11,16 @@ INSERT INTO donations (
     message,
     status,
     hide_from_public,
-    hide_sponsor
+    hide_sponsor,
+    program,
+    documentation_url
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14
 )
-RETURNING id, sponsor_id, created_by, event_at, quota, hero_quota, remain, address, maps, message, status, hide_from_public, hide_sponsor, created_at, updated_at, deleted_at;
+RETURNING id, sponsor_id, created_by, event_at, quota, hero_quota, remain, address, maps, message, status, program, documentation_url, hide_from_public, hide_sponsor, created_at, updated_at, deleted_at;
 
 -- name: GetDonationByIDForUpdate :one
-SELECT id, sponsor_id, created_by, event_at, quota, hero_quota, remain, address, maps, message, status, hide_from_public, hide_sponsor, created_at, updated_at, deleted_at
+SELECT id, sponsor_id, created_by, event_at, quota, hero_quota, remain, address, maps, message, status, program, documentation_url, hide_from_public, hide_sponsor, created_at, updated_at, deleted_at
 FROM donations
 WHERE id = $1 AND deleted_at IS NULL
 LIMIT 1
@@ -27,7 +29,7 @@ FOR UPDATE;
 -- name: GetDonationDetailsByID :one
 SELECT
     d.id, d.sponsor_id, d.created_by, d.event_at, d.quota, d.hero_quota, d.remain,
-    d.address, d.maps, d.message, d.status, d.hide_from_public, d.hide_sponsor,
+    d.address, d.maps, d.message, d.status, d.program, d.documentation_url, d.hide_from_public, d.hide_sponsor,
     d.created_at, d.updated_at, d.deleted_at,
     s.name AS sponsor_name,
     s.logo AS sponsor_logo,
@@ -58,9 +60,11 @@ SET
     status = $10,
     hide_from_public = $11,
     hide_sponsor = $12,
+    program = $13,
+    documentation_url = $14,
     updated_at = NOW()
 WHERE id = $1 AND deleted_at IS NULL
-RETURNING id, sponsor_id, created_by, event_at, quota, hero_quota, remain, address, maps, message, status, hide_from_public, hide_sponsor, created_at, updated_at, deleted_at;
+RETURNING id, sponsor_id, created_by, event_at, quota, hero_quota, remain, address, maps, message, status, program, documentation_url, hide_from_public, hide_sponsor, created_at, updated_at, deleted_at;
 
 -- name: UpdateDonationStatus :one
 UPDATE donations
@@ -68,7 +72,7 @@ SET
     status = $2,
     updated_at = NOW()
 WHERE id = $1 AND deleted_at IS NULL
-RETURNING id, sponsor_id, created_by, event_at, quota, hero_quota, remain, address, maps, message, status, hide_from_public, hide_sponsor, created_at, updated_at, deleted_at;
+RETURNING id, sponsor_id, created_by, event_at, quota, hero_quota, remain, address, maps, message, status, program, documentation_url, hide_from_public, hide_sponsor, created_at, updated_at, deleted_at;
 
 -- name: SoftDeleteDonation :one
 UPDATE donations
@@ -81,7 +85,7 @@ RETURNING id, deleted_at;
 -- name: ListDonationsStaff :many
 SELECT
     d.id, d.sponsor_id, d.created_by, d.event_at, d.quota, d.hero_quota, d.remain,
-    d.address, d.maps, d.message, d.status, d.hide_from_public, d.hide_sponsor,
+    d.address, d.maps, d.message, d.status, d.program, d.documentation_url, d.hide_from_public, d.hide_sponsor,
     d.created_at, d.updated_at, d.deleted_at,
     s.name AS sponsor_name,
     s.logo AS sponsor_logo,
@@ -99,6 +103,7 @@ WHERE d.deleted_at IS NULL
   AND (sqlc.narg('status')::donation_status IS NULL OR d.status = sqlc.narg('status'))
   AND (sqlc.narg('search')::text IS NULL OR d.address ILIKE '%' || sqlc.narg('search') || '%' ESCAPE '\' OR s.name ILIKE '%' || sqlc.narg('search') || '%' ESCAPE '\')
   AND (sqlc.narg('sponsor_id')::uuid IS NULL OR d.sponsor_id = sqlc.narg('sponsor_id'))
+  AND (sqlc.narg('program')::donation_program IS NULL OR d.program = sqlc.narg('program'))
 ORDER BY d.event_at DESC
 LIMIT $1 OFFSET $2;
 
@@ -109,12 +114,13 @@ JOIN sponsors s ON s.id = d.sponsor_id
 WHERE d.deleted_at IS NULL
   AND (sqlc.narg('status')::donation_status IS NULL OR d.status = sqlc.narg('status'))
   AND (sqlc.narg('search')::text IS NULL OR d.address ILIKE '%' || sqlc.narg('search') || '%' ESCAPE '\' OR s.name ILIKE '%' || sqlc.narg('search') || '%' ESCAPE '\')
-  AND (sqlc.narg('sponsor_id')::uuid IS NULL OR d.sponsor_id = sqlc.narg('sponsor_id'));
+  AND (sqlc.narg('sponsor_id')::uuid IS NULL OR d.sponsor_id = sqlc.narg('sponsor_id'))
+  AND (sqlc.narg('program')::donation_program IS NULL OR d.program = sqlc.narg('program'));
 
 -- name: ListDonationsPublicOpen :many
 SELECT
     d.id, d.event_at, d.quota, d.hero_quota, d.remain,
-    d.address, d.maps, d.message, d.status, d.hide_sponsor,
+    d.address, d.maps, d.message, d.status, d.program, d.documentation_url, d.hide_sponsor,
     d.created_at, d.updated_at,
     s.id AS sponsor_id,
     s.name AS sponsor_name,
@@ -126,6 +132,7 @@ WHERE d.deleted_at IS NULL
   AND d.hide_from_public = FALSE
   AND (d.status = 'open' OR d.status = 'closed')
   AND (sqlc.narg('sponsor_id')::uuid IS NULL OR d.sponsor_id = sqlc.narg('sponsor_id'))
+  AND (sqlc.narg('program')::donation_program IS NULL OR d.program = sqlc.narg('program'))
 ORDER BY d.event_at ASC
 LIMIT $1 OFFSET $2;
 
@@ -135,12 +142,13 @@ FROM donations d
 WHERE d.deleted_at IS NULL
   AND d.hide_from_public = FALSE
   AND (d.status = 'open' OR d.status = 'closed')
-  AND (sqlc.narg('sponsor_id')::uuid IS NULL OR d.sponsor_id = sqlc.narg('sponsor_id'));
+  AND (sqlc.narg('sponsor_id')::uuid IS NULL OR d.sponsor_id = sqlc.narg('sponsor_id'))
+  AND (sqlc.narg('program')::donation_program IS NULL OR d.program = sqlc.narg('program'));
 
 -- name: ListDonationsPublicPast :many
 SELECT
     d.id, d.event_at, d.quota, d.hero_quota, d.remain,
-    d.address, d.maps, d.message, d.status, d.hide_sponsor,
+    d.address, d.maps, d.message, d.status, d.program, d.documentation_url, d.hide_sponsor,
     d.created_at, d.updated_at,
     s.id AS sponsor_id,
     s.name AS sponsor_name,
@@ -153,6 +161,7 @@ WHERE d.deleted_at IS NULL
   AND d.status = 'completed'
   AND d.event_at >= $1
   AND (sqlc.narg('sponsor_id')::uuid IS NULL OR d.sponsor_id = sqlc.narg('sponsor_id'))
+  AND (sqlc.narg('program')::donation_program IS NULL OR d.program = sqlc.narg('program'))
 ORDER BY d.event_at DESC
 LIMIT $2 OFFSET $3;
 
@@ -163,7 +172,8 @@ WHERE d.deleted_at IS NULL
   AND d.hide_from_public = FALSE
   AND d.status = 'completed'
   AND d.event_at >= $1
-  AND (sqlc.narg('sponsor_id')::uuid IS NULL OR d.sponsor_id = sqlc.narg('sponsor_id'));
+  AND (sqlc.narg('sponsor_id')::uuid IS NULL OR d.sponsor_id = sqlc.narg('sponsor_id'))
+  AND (sqlc.narg('program')::donation_program IS NULL OR d.program = sqlc.narg('program'));
 
 -- name: TryAdvisoryXactLock :one
 SELECT pg_try_advisory_xact_lock($1::bigint) AS locked;
@@ -226,6 +236,6 @@ SELECT
          WHERE sa.status = 'attended' AND ws.deleted_at IS NULL AND d3.deleted_at IS NULL)
     )::BIGINT AS total_beneficiaries_served
 FROM donations d
-LEFT JOIN foods f ON f.donation_id = d.id
+LEFT JOIN foods f ON f.donation_id = d.id AND f.is_spoiled = FALSE
 WHERE d.deleted_at IS NULL;
 

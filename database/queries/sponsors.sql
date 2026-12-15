@@ -107,7 +107,7 @@ SELECT
 
     COALESCE(COUNT(DISTINCT f.food_item_id) FILTER (WHERE d.status = 'completed'), 0)::BIGINT AS total_food_items
 FROM donations d
-LEFT JOIN foods f ON f.donation_id = d.id
+LEFT JOIN foods f ON f.donation_id = d.id AND f.is_spoiled = FALSE
 WHERE d.sponsor_id = $1 
   AND d.deleted_at IS NULL;
 

@@ -11,7 +11,7 @@ http:
     data: |-
       {
         "sponsor_id": "fff55e2d-65d2-489e-8c86-e9dab775d277",
-        "event_at": "2026-11-20T10:00:00Z",
+        "event_at": "2026-12-20T10:00:00Z",
         "quota": 50,
         "hero_quota": 25,
         "address": "Di UGM",
@@ -39,6 +39,8 @@ http:
       //   "address"?: max 500
       //   "maps"?: string
       //   "message"?: string
+      //   "program"?: Food Rescue, CSR
+      //   "documentation_url"?: max 1000
       //   "hide_from_public"?: boolean
       //   "hide_sponsor"?: boolean
       //   "foods": [

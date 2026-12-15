@@ -49,10 +49,16 @@ WHERE d.deleted_at IS NULL
   AND d.hide_from_public = FALSE
   AND (d.status = 'open' OR d.status = 'closed')
   AND ($1::uuid IS NULL OR d.sponsor_id = $1)
+  AND ($2::donation_program IS NULL OR d.program = $2)
 `
 
-func (q *Queries) CountDonationsPublicOpen(ctx context.Context, sponsorID pgtype.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, countDonationsPublicOpen, sponsorID)
+type CountDonationsPublicOpenParams struct {
+	SponsorID pgtype.UUID
+	Program   NullDonationProgram
+}
+
+func (q *Queries) CountDonationsPublicOpen(ctx context.Context, arg CountDonationsPublicOpenParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countDonationsPublicOpen, arg.SponsorID, arg.Program)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -66,15 +72,17 @@ WHERE d.deleted_at IS NULL
   AND d.status = 'completed'
   AND d.event_at >= $1
   AND ($2::uuid IS NULL OR d.sponsor_id = $2)
+  AND ($3::donation_program IS NULL OR d.program = $3)
 `
 
 type CountDonationsPublicPastParams struct {
 	EventAt   time.Time
 	SponsorID pgtype.UUID
+	Program   NullDonationProgram
 }
 
 func (q *Queries) CountDonationsPublicPast(ctx context.Context, arg CountDonationsPublicPastParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countDonationsPublicPast, arg.EventAt, arg.SponsorID)
+	row := q.db.QueryRow(ctx, countDonationsPublicPast, arg.EventAt, arg.SponsorID, arg.Program)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -88,16 +96,23 @@ WHERE d.deleted_at IS NULL
   AND ($1::donation_status IS NULL OR d.status = $1)
   AND ($2::text IS NULL OR d.address ILIKE '%' || $2 || '%' ESCAPE '\' OR s.name ILIKE '%' || $2 || '%' ESCAPE '\')
   AND ($3::uuid IS NULL OR d.sponsor_id = $3)
+  AND ($4::donation_program IS NULL OR d.program = $4)
 `
 
 type CountDonationsStaffParams struct {
 	Status    NullDonationStatus
 	Search    pgtype.Text
 	SponsorID pgtype.UUID
+	Program   NullDonationProgram
 }
 
 func (q *Queries) CountDonationsStaff(ctx context.Context, arg CountDonationsStaffParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countDonationsStaff, arg.Status, arg.Search, arg.SponsorID)
+	row := q.db.QueryRow(ctx, countDonationsStaff,
+		arg.Status,
+		arg.Search,
+		arg.SponsorID,
+		arg.Program,
+	)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -116,26 +131,30 @@ INSERT INTO donations (
     message,
     status,
     hide_from_public,
-    hide_sponsor
+    hide_sponsor,
+    program,
+    documentation_url
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14
 )
-RETURNING id, sponsor_id, created_by, event_at, quota, hero_quota, remain, address, maps, message, status, hide_from_public, hide_sponsor, created_at, updated_at, deleted_at
+RETURNING id, sponsor_id, created_by, event_at, quota, hero_quota, remain, address, maps, message, status, program, documentation_url, hide_from_public, hide_sponsor, created_at, updated_at, deleted_at
 `
 
 type CreateDonationParams struct {
-	SponsorID      uuid.UUID
-	CreatedBy      pgtype.UUID
-	EventAt        time.Time
-	Quota          int32
-	HeroQuota      int32
-	Remain         int32
-	Address        pgtype.Text
-	Maps           pgtype.Text
-	Message        pgtype.Text
-	Status         DonationStatus
-	HideFromPublic bool
-	HideSponsor    bool
+	SponsorID        uuid.UUID
+	CreatedBy        pgtype.UUID
+	EventAt          time.Time
+	Quota            int32
+	HeroQuota        int32
+	Remain           int32
+	Address          pgtype.Text
+	Maps             pgtype.Text
+	Message          pgtype.Text
+	Status           DonationStatus
+	HideFromPublic   bool
+	HideSponsor      bool
+	Program          DonationProgram
+	DocumentationUrl pgtype.Text
 }
 
 func (q *Queries) CreateDonation(ctx context.Context, arg CreateDonationParams) (Donation, error) {
@@ -152,6 +171,8 @@ func (q *Queries) CreateDonation(ctx context.Context, arg CreateDonationParams) 
 		arg.Status,
 		arg.HideFromPublic,
 		arg.HideSponsor,
+		arg.Program,
+		arg.DocumentationUrl,
 	)
 	var i Donation
 	err := row.Scan(
@@ -166,6 +187,8 @@ func (q *Queries) CreateDonation(ctx context.Context, arg CreateDonationParams) 
 		&i.Maps,
 		&i.Message,
 		&i.Status,
+		&i.Program,
+		&i.DocumentationUrl,
 		&i.HideFromPublic,
 		&i.HideSponsor,
 		&i.CreatedAt,
@@ -190,7 +213,7 @@ func (q *Queries) DonationExists(ctx context.Context, id uuid.UUID) (bool, error
 }
 
 const getDonationByIDForUpdate = `-- name: GetDonationByIDForUpdate :one
-SELECT id, sponsor_id, created_by, event_at, quota, hero_quota, remain, address, maps, message, status, hide_from_public, hide_sponsor, created_at, updated_at, deleted_at
+SELECT id, sponsor_id, created_by, event_at, quota, hero_quota, remain, address, maps, message, status, program, documentation_url, hide_from_public, hide_sponsor, created_at, updated_at, deleted_at
 FROM donations
 WHERE id = $1 AND deleted_at IS NULL
 LIMIT 1
@@ -212,6 +235,8 @@ func (q *Queries) GetDonationByIDForUpdate(ctx context.Context, id uuid.UUID) (D
 		&i.Maps,
 		&i.Message,
 		&i.Status,
+		&i.Program,
+		&i.DocumentationUrl,
 		&i.HideFromPublic,
 		&i.HideSponsor,
 		&i.CreatedAt,
@@ -224,7 +249,7 @@ func (q *Queries) GetDonationByIDForUpdate(ctx context.Context, id uuid.UUID) (D
 const getDonationDetailsByID = `-- name: GetDonationDetailsByID :one
 SELECT
     d.id, d.sponsor_id, d.created_by, d.event_at, d.quota, d.hero_quota, d.remain,
-    d.address, d.maps, d.message, d.status, d.hide_from_public, d.hide_sponsor,
+    d.address, d.maps, d.message, d.status, d.program, d.documentation_url, d.hide_from_public, d.hide_sponsor,
     d.created_at, d.updated_at, d.deleted_at,
     s.name AS sponsor_name,
     s.logo AS sponsor_logo,
@@ -254,6 +279,8 @@ type GetDonationDetailsByIDRow struct {
 	Maps                 pgtype.Text
 	Message              pgtype.Text
 	Status               DonationStatus
+	Program              DonationProgram
+	DocumentationUrl     pgtype.Text
 	HideFromPublic       bool
 	HideSponsor          bool
 	CreatedAt            time.Time
@@ -285,6 +312,8 @@ func (q *Queries) GetDonationDetailsByID(ctx context.Context, id uuid.UUID) (Get
 		&i.Maps,
 		&i.Message,
 		&i.Status,
+		&i.Program,
+		&i.DocumentationUrl,
 		&i.HideFromPublic,
 		&i.HideSponsor,
 		&i.CreatedAt,
@@ -347,7 +376,7 @@ SELECT
          WHERE sa.status = 'attended' AND ws.deleted_at IS NULL AND d3.deleted_at IS NULL)
     )::BIGINT AS total_beneficiaries_served
 FROM donations d
-LEFT JOIN foods f ON f.donation_id = d.id
+LEFT JOIN foods f ON f.donation_id = d.id AND f.is_spoiled = FALSE
 WHERE d.deleted_at IS NULL
 `
 
@@ -377,7 +406,7 @@ func (q *Queries) GetGlobalDonationStats(ctx context.Context) (GetGlobalDonation
 const listDonationsPublicOpen = `-- name: ListDonationsPublicOpen :many
 SELECT
     d.id, d.event_at, d.quota, d.hero_quota, d.remain,
-    d.address, d.maps, d.message, d.status, d.hide_sponsor,
+    d.address, d.maps, d.message, d.status, d.program, d.documentation_url, d.hide_sponsor,
     d.created_at, d.updated_at,
     s.id AS sponsor_id,
     s.name AS sponsor_name,
@@ -389,6 +418,7 @@ WHERE d.deleted_at IS NULL
   AND d.hide_from_public = FALSE
   AND (d.status = 'open' OR d.status = 'closed')
   AND ($3::uuid IS NULL OR d.sponsor_id = $3)
+  AND ($4::donation_program IS NULL OR d.program = $4)
 ORDER BY d.event_at ASC
 LIMIT $1 OFFSET $2
 `
@@ -397,29 +427,37 @@ type ListDonationsPublicOpenParams struct {
 	Limit     int32
 	Offset    int32
 	SponsorID pgtype.UUID
+	Program   NullDonationProgram
 }
 
 type ListDonationsPublicOpenRow struct {
-	ID            uuid.UUID
-	EventAt       time.Time
-	Quota         int32
-	HeroQuota     int32
-	Remain        int32
-	Address       pgtype.Text
-	Maps          pgtype.Text
-	Message       pgtype.Text
-	Status        DonationStatus
-	HideSponsor   bool
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
-	SponsorID     uuid.UUID
-	SponsorName   string
-	SponsorLogo   pgtype.UUID
-	SponsorHidden bool
+	ID               uuid.UUID
+	EventAt          time.Time
+	Quota            int32
+	HeroQuota        int32
+	Remain           int32
+	Address          pgtype.Text
+	Maps             pgtype.Text
+	Message          pgtype.Text
+	Status           DonationStatus
+	Program          DonationProgram
+	DocumentationUrl pgtype.Text
+	HideSponsor      bool
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	SponsorID        uuid.UUID
+	SponsorName      string
+	SponsorLogo      pgtype.UUID
+	SponsorHidden    bool
 }
 
 func (q *Queries) ListDonationsPublicOpen(ctx context.Context, arg ListDonationsPublicOpenParams) ([]ListDonationsPublicOpenRow, error) {
-	rows, err := q.db.Query(ctx, listDonationsPublicOpen, arg.Limit, arg.Offset, arg.SponsorID)
+	rows, err := q.db.Query(ctx, listDonationsPublicOpen,
+		arg.Limit,
+		arg.Offset,
+		arg.SponsorID,
+		arg.Program,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -437,6 +475,8 @@ func (q *Queries) ListDonationsPublicOpen(ctx context.Context, arg ListDonations
 			&i.Maps,
 			&i.Message,
 			&i.Status,
+			&i.Program,
+			&i.DocumentationUrl,
 			&i.HideSponsor,
 			&i.CreatedAt,
 			&i.UpdatedAt,
@@ -458,7 +498,7 @@ func (q *Queries) ListDonationsPublicOpen(ctx context.Context, arg ListDonations
 const listDonationsPublicPast = `-- name: ListDonationsPublicPast :many
 SELECT
     d.id, d.event_at, d.quota, d.hero_quota, d.remain,
-    d.address, d.maps, d.message, d.status, d.hide_sponsor,
+    d.address, d.maps, d.message, d.status, d.program, d.documentation_url, d.hide_sponsor,
     d.created_at, d.updated_at,
     s.id AS sponsor_id,
     s.name AS sponsor_name,
@@ -471,6 +511,7 @@ WHERE d.deleted_at IS NULL
   AND d.status = 'completed'
   AND d.event_at >= $1
   AND ($4::uuid IS NULL OR d.sponsor_id = $4)
+  AND ($5::donation_program IS NULL OR d.program = $5)
 ORDER BY d.event_at DESC
 LIMIT $2 OFFSET $3
 `
@@ -480,25 +521,28 @@ type ListDonationsPublicPastParams struct {
 	Limit     int32
 	Offset    int32
 	SponsorID pgtype.UUID
+	Program   NullDonationProgram
 }
 
 type ListDonationsPublicPastRow struct {
-	ID            uuid.UUID
-	EventAt       time.Time
-	Quota         int32
-	HeroQuota     int32
-	Remain        int32
-	Address       pgtype.Text
-	Maps          pgtype.Text
-	Message       pgtype.Text
-	Status        DonationStatus
-	HideSponsor   bool
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
-	SponsorID     uuid.UUID
-	SponsorName   string
-	SponsorLogo   pgtype.UUID
-	SponsorHidden bool
+	ID               uuid.UUID
+	EventAt          time.Time
+	Quota            int32
+	HeroQuota        int32
+	Remain           int32
+	Address          pgtype.Text
+	Maps             pgtype.Text
+	Message          pgtype.Text
+	Status           DonationStatus
+	Program          DonationProgram
+	DocumentationUrl pgtype.Text
+	HideSponsor      bool
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	SponsorID        uuid.UUID
+	SponsorName      string
+	SponsorLogo      pgtype.UUID
+	SponsorHidden    bool
 }
 
 func (q *Queries) ListDonationsPublicPast(ctx context.Context, arg ListDonationsPublicPastParams) ([]ListDonationsPublicPastRow, error) {
@@ -507,6 +551,7 @@ func (q *Queries) ListDonationsPublicPast(ctx context.Context, arg ListDonations
 		arg.Limit,
 		arg.Offset,
 		arg.SponsorID,
+		arg.Program,
 	)
 	if err != nil {
 		return nil, err
@@ -525,6 +570,8 @@ func (q *Queries) ListDonationsPublicPast(ctx context.Context, arg ListDonations
 			&i.Maps,
 			&i.Message,
 			&i.Status,
+			&i.Program,
+			&i.DocumentationUrl,
 			&i.HideSponsor,
 			&i.CreatedAt,
 			&i.UpdatedAt,
@@ -546,7 +593,7 @@ func (q *Queries) ListDonationsPublicPast(ctx context.Context, arg ListDonations
 const listDonationsStaff = `-- name: ListDonationsStaff :many
 SELECT
     d.id, d.sponsor_id, d.created_by, d.event_at, d.quota, d.hero_quota, d.remain,
-    d.address, d.maps, d.message, d.status, d.hide_from_public, d.hide_sponsor,
+    d.address, d.maps, d.message, d.status, d.program, d.documentation_url, d.hide_from_public, d.hide_sponsor,
     d.created_at, d.updated_at, d.deleted_at,
     s.name AS sponsor_name,
     s.logo AS sponsor_logo,
@@ -564,6 +611,7 @@ WHERE d.deleted_at IS NULL
   AND ($3::donation_status IS NULL OR d.status = $3)
   AND ($4::text IS NULL OR d.address ILIKE '%' || $4 || '%' ESCAPE '\' OR s.name ILIKE '%' || $4 || '%' ESCAPE '\')
   AND ($5::uuid IS NULL OR d.sponsor_id = $5)
+  AND ($6::donation_program IS NULL OR d.program = $6)
 ORDER BY d.event_at DESC
 LIMIT $1 OFFSET $2
 `
@@ -574,6 +622,7 @@ type ListDonationsStaffParams struct {
 	Status    NullDonationStatus
 	Search    pgtype.Text
 	SponsorID pgtype.UUID
+	Program   NullDonationProgram
 }
 
 type ListDonationsStaffRow struct {
@@ -588,6 +637,8 @@ type ListDonationsStaffRow struct {
 	Maps                 pgtype.Text
 	Message              pgtype.Text
 	Status               DonationStatus
+	Program              DonationProgram
+	DocumentationUrl     pgtype.Text
 	HideFromPublic       bool
 	HideSponsor          bool
 	CreatedAt            time.Time
@@ -611,6 +662,7 @@ func (q *Queries) ListDonationsStaff(ctx context.Context, arg ListDonationsStaff
 		arg.Status,
 		arg.Search,
 		arg.SponsorID,
+		arg.Program,
 	)
 	if err != nil {
 		return nil, err
@@ -631,6 +683,8 @@ func (q *Queries) ListDonationsStaff(ctx context.Context, arg ListDonationsStaff
 			&i.Maps,
 			&i.Message,
 			&i.Status,
+			&i.Program,
+			&i.DocumentationUrl,
 			&i.HideFromPublic,
 			&i.HideSponsor,
 			&i.CreatedAt,
@@ -702,24 +756,28 @@ SET
     status = $10,
     hide_from_public = $11,
     hide_sponsor = $12,
+    program = $13,
+    documentation_url = $14,
     updated_at = NOW()
 WHERE id = $1 AND deleted_at IS NULL
-RETURNING id, sponsor_id, created_by, event_at, quota, hero_quota, remain, address, maps, message, status, hide_from_public, hide_sponsor, created_at, updated_at, deleted_at
+RETURNING id, sponsor_id, created_by, event_at, quota, hero_quota, remain, address, maps, message, status, program, documentation_url, hide_from_public, hide_sponsor, created_at, updated_at, deleted_at
 `
 
 type UpdateDonationParams struct {
-	ID             uuid.UUID
-	SponsorID      uuid.UUID
-	EventAt        time.Time
-	Quota          int32
-	HeroQuota      int32
-	Remain         int32
-	Address        pgtype.Text
-	Maps           pgtype.Text
-	Message        pgtype.Text
-	Status         DonationStatus
-	HideFromPublic bool
-	HideSponsor    bool
+	ID               uuid.UUID
+	SponsorID        uuid.UUID
+	EventAt          time.Time
+	Quota            int32
+	HeroQuota        int32
+	Remain           int32
+	Address          pgtype.Text
+	Maps             pgtype.Text
+	Message          pgtype.Text
+	Status           DonationStatus
+	HideFromPublic   bool
+	HideSponsor      bool
+	Program          DonationProgram
+	DocumentationUrl pgtype.Text
 }
 
 func (q *Queries) UpdateDonation(ctx context.Context, arg UpdateDonationParams) (Donation, error) {
@@ -736,6 +794,8 @@ func (q *Queries) UpdateDonation(ctx context.Context, arg UpdateDonationParams) 
 		arg.Status,
 		arg.HideFromPublic,
 		arg.HideSponsor,
+		arg.Program,
+		arg.DocumentationUrl,
 	)
 	var i Donation
 	err := row.Scan(
@@ -750,6 +810,8 @@ func (q *Queries) UpdateDonation(ctx context.Context, arg UpdateDonationParams) 
 		&i.Maps,
 		&i.Message,
 		&i.Status,
+		&i.Program,
+		&i.DocumentationUrl,
 		&i.HideFromPublic,
 		&i.HideSponsor,
 		&i.CreatedAt,
@@ -765,7 +827,7 @@ SET
     status = $2,
     updated_at = NOW()
 WHERE id = $1 AND deleted_at IS NULL
-RETURNING id, sponsor_id, created_by, event_at, quota, hero_quota, remain, address, maps, message, status, hide_from_public, hide_sponsor, created_at, updated_at, deleted_at
+RETURNING id, sponsor_id, created_by, event_at, quota, hero_quota, remain, address, maps, message, status, program, documentation_url, hide_from_public, hide_sponsor, created_at, updated_at, deleted_at
 `
 
 type UpdateDonationStatusParams struct {
@@ -788,6 +850,8 @@ func (q *Queries) UpdateDonationStatus(ctx context.Context, arg UpdateDonationSt
 		&i.Maps,
 		&i.Message,
 		&i.Status,
+		&i.Program,
+		&i.DocumentationUrl,
 		&i.HideFromPublic,
 		&i.HideSponsor,
 		&i.CreatedAt,
