@@ -6,12 +6,36 @@ import (
 	"encoding/hex"
 	"fmt"
 	"math/big"
+	"sync"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
 )
+
+var (
+	passwordCostLock sync.RWMutex
+	passwordCost     = bcrypt.DefaultCost
+)
+
+func SetPasswordCost(cost int) {
+	passwordCostLock.Lock()
+	defer passwordCostLock.Unlock()
+	passwordCost = cost
+}
+
+func ResetPasswordCost() {
+	passwordCostLock.Lock()
+	defer passwordCostLock.Unlock()
+	passwordCost = bcrypt.DefaultCost
+}
+
+func GetPasswordCost() int {
+	passwordCostLock.RLock()
+	defer passwordCostLock.RUnlock()
+	return passwordCost
+}
 
 type Claims struct {
 	UserID     uuid.UUID `json:"user_id"`
@@ -24,7 +48,7 @@ type Claims struct {
 }
 
 func HashPassword(password string) (string, error) {
-	bytes, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	bytes, err := bcrypt.GenerateFromPassword([]byte(password), GetPasswordCost())
 	return string(bytes), err
 }
 
@@ -68,7 +92,6 @@ func GenerateSecureToken() (raw string, hash string, err error) {
 	return raw, hash, nil
 }
 
-// GenerateVerificationCode generates a cryptographically secure 6-digit numeric verification code ("000000" to "999999").
 func GenerateVerificationCode() (string, error) {
 	n, err := rand.Int(rand.Reader, big.NewInt(1000000))
 	if err != nil {

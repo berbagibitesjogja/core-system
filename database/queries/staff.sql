@@ -3,6 +3,13 @@ SELECT COUNT(*)::BIGINT
 FROM staff
 WHERE role = 'super' AND deleted_at IS NULL;
 
+-- name: GetStaffVolunteerStats :one
+SELECT 
+    (SELECT COUNT(*)::BIGINT FROM users WHERE deleted_at IS NULL AND is_active = true) AS total_members,
+    (SELECT COUNT(*)::BIGINT FROM staff WHERE deleted_at IS NULL) AS pengurus_count,
+    (SELECT COUNT(*)::BIGINT FROM heroes h JOIN users u ON u.id = h.user_id WHERE u.deleted_at IS NULL AND u.is_active = true) AS relawan_count,
+    (SELECT COUNT(*)::BIGINT FROM divisions WHERE deleted_at IS NULL) AS divisions_count;
+
 -- name: GetStaffByUserID :one
 SELECT user_id, division_id, role, created_at, updated_at, deleted_at
 FROM staff

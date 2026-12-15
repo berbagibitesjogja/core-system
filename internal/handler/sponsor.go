@@ -613,3 +613,57 @@ func (h *SponsorHandler) DeleteSponsorHandler(w http.ResponseWriter, r *http.Req
 		"id": row.ID.String(),
 	})
 }
+
+type SponsorStatsResponse struct {
+	TotalDonations     int64   `json:"total_donations"`
+	CompletedDonations int64   `json:"completed_donations"`
+	ActiveDonations    int64   `json:"active_donations"`
+	CancelledDonations int64   `json:"cancelled_donations"`
+	TotalWeightKg      float64 `json:"total_weight_kg"`
+	TotalVolumeLiters  float64 `json:"total_volume_liters"`
+	TotalPortions      float64 `json:"total_portions"`
+	TotalFoodItems     int64   `json:"total_food_items"`
+}
+
+func (h *SponsorHandler) GetSponsorStatsHandler(w http.ResponseWriter, r *http.Request) {
+	idStr := r.PathValue("id")
+	sponsorID, err := uuid.Parse(idStr)
+	if err != nil {
+		response.BadRequest(w, r, "VAL_001", "Invalid sponsor ID format", nil)
+		return
+	}
+
+	exists, err := h.queries.SponsorExists(r.Context(), sponsorID)
+	if err != nil {
+		response.InternalServerError(w, r, err, "Failed to verify sponsor")
+		return
+	}
+	if !exists {
+		response.NotFound(w, r, "Sponsor not found")
+		return
+	}
+
+	stats, err := h.queries.GetSponsorStats(r.Context(), sponsorID)
+	if err != nil {
+		response.InternalServerError(w, r, err, "Failed to retrieve sponsor statistics")
+		return
+	}
+
+	weightKg := NumericToFloat64(stats.TotalWeightKg)
+	volumeLiters := NumericToFloat64(stats.TotalVolumeLiters)
+	portions := NumericToFloat64(stats.TotalPortions)
+
+	resp := SponsorStatsResponse{
+		TotalDonations:     stats.TotalDonations,
+		CompletedDonations: stats.CompletedDonations,
+		ActiveDonations:    stats.ActiveDonations,
+		CancelledDonations: stats.CancelledDonations,
+		TotalWeightKg:      weightKg,
+		TotalVolumeLiters:  volumeLiters,
+		TotalPortions:      portions,
+		TotalFoodItems:     stats.TotalFoodItems,
+	}
+
+	response.Success(w, http.StatusOK, "Sponsor statistics retrieved successfully", resp)
+}
+

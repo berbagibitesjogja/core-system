@@ -16,6 +16,7 @@ import (
 )
 
 func TestReimbursementCRUD(t *testing.T) {
+	t.Parallel()
 	pool := getTestPool(t)
 	defer pool.Close()
 
@@ -78,6 +79,12 @@ func TestReimbursementCRUD(t *testing.T) {
 		}
 		if rResp.Target != testTarget {
 			t.Errorf("expected target %s, got %s", testTarget, rResp.Target)
+		}
+		if rResp.ApplicantName == "" {
+			t.Errorf("expected applicant_name to be hydrated, got empty")
+		}
+		if rResp.ApplicantEmail == "" {
+			t.Errorf("expected applicant_email to be hydrated, got empty")
 		}
 		if rResp.Status != "pending" {
 			t.Errorf("expected initial status pending, got %s", rResp.Status)
@@ -164,6 +171,12 @@ func TestReimbursementCRUD(t *testing.T) {
 		if rResp.ID != createdID || rResp.Target != testTarget {
 			t.Errorf("expected ID %s and target %s, got %+v", createdID, testTarget, rResp)
 		}
+		if rResp.ApplicantName == "" {
+			t.Errorf("expected hydrated applicant_name, got empty")
+		}
+		if rResp.ApplicantEmail == "" {
+			t.Errorf("expected hydrated applicant_email, got empty")
+		}
 		if len(rResp.FileIDs) != 1 {
 			t.Errorf("expected 1 attached file, got %d", len(rResp.FileIDs))
 		}
@@ -194,10 +207,11 @@ func TestReimbursementCRUD(t *testing.T) {
 		}
 	})
 
-	t.Run("Update Reimbursement (Happy Path with valid paid_by staff member)", func(t *testing.T) {
+	t.Run("Update Reimbursement (Happy Path with valid paid_by staff member and reference_number)", func(t *testing.T) {
 		updatedTarget := testTarget + "99"
 		staffUserID := "00000000-0000-0000-0000-000000000001"
-		body := []byte(fmt.Sprintf(`{"amount":75000,"target":"%s","status":"completed","paid_by":"%s"}`, updatedTarget, staffUserID))
+		refNumber := "TRX-REF-998877"
+		body := []byte(fmt.Sprintf(`{"amount":75000,"target":"%s","status":"completed","paid_by":"%s","reference_number":"%s"}`, updatedTarget, staffUserID, refNumber))
 
 		req := setStaffAuth(httptest.NewRequest(http.MethodPatch, "/api/v1/reimbursements/"+createdID, bytes.NewReader(body)))
 		req.SetPathValue("id", createdID)
@@ -220,6 +234,27 @@ func TestReimbursementCRUD(t *testing.T) {
 		}
 		if rResp.PaidBy == nil || *rResp.PaidBy != staffUserID {
 			t.Errorf("expected paid_by %s, got %v", staffUserID, rResp.PaidBy)
+		}
+		if rResp.PaidByName == nil || *rResp.PaidByName == "" {
+			t.Errorf("expected hydrated paid_by_name, got %v", rResp.PaidByName)
+		}
+		if rResp.ReferenceNumber == nil || *rResp.ReferenceNumber != refNumber {
+			t.Errorf("expected reference_number %s, got %v", refNumber, rResp.ReferenceNumber)
+		}
+	})
+
+	t.Run("Update Reimbursement reference_number validation (length check)", func(t *testing.T) {
+		tooLongRef := string(make([]byte, 101))
+		body := []byte(fmt.Sprintf(`{"reference_number":"%s"}`, tooLongRef))
+
+		req := setStaffAuth(httptest.NewRequest(http.MethodPatch, "/api/v1/reimbursements/"+createdID, bytes.NewReader(body)))
+		req.SetPathValue("id", createdID)
+		rec := httptest.NewRecorder()
+
+		h.UpdateReimbursementHandler(rec, req)
+
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("expected 400 Bad Request for reference_number > 100, got %d", rec.Code)
 		}
 	})
 
@@ -283,6 +318,7 @@ func TestReimbursementCRUD(t *testing.T) {
 }
 
 func TestReimbursementListAndFilters(t *testing.T) {
+	t.Parallel()
 	pool := getTestPool(t)
 	defer pool.Close()
 
@@ -359,6 +395,64 @@ func TestReimbursementListAndFilters(t *testing.T) {
 		_ = json.Unmarshal(rec.Body.Bytes(), &resp)
 		if resp.Meta.Total != 0 {
 			t.Errorf("expected total 0, got %d", resp.Meta.Total)
+		}
+	})
+}
+
+func TestReimbursementStats(t *testing.T) {
+	t.Parallel()
+	pool := getTestPool(t)
+	defer pool.Close()
+
+	cfg := config.LoadConfig()
+	h := NewReimbursementHandler(pool, &cfg)
+
+	// Seed a completed reimbursement this month and a pending reimbursement
+	userA := "00000000-0000-0000-0000-000000000001"
+	_, err := pool.Exec(context.Background(), `
+		INSERT INTO reimbursements (id, user_id, amount, method, target, notes, status, paid_by, paid_at, reference_number, created_at, updated_at)
+		VALUES 
+			(gen_random_uuid(), $1, 150000, 'Bank Transfer', 'BCA 12345678', 'Testing stats pending', 'pending', NULL, NULL, NULL, NOW(), NOW()),
+			(gen_random_uuid(), $1, 250000, 'Bank Transfer', 'BCA 12345678', 'Testing stats completed', 'completed', $1, NOW(), 'REF-STAT-001', NOW(), NOW())
+	`, userA)
+	if err != nil {
+		t.Fatalf("failed to seed test reimbursements for stats: %v", err)
+	}
+
+	defer func() {
+		_, _ = pool.Exec(context.Background(), "DELETE FROM reimbursements WHERE notes LIKE 'Testing stats%'")
+	}()
+
+	t.Run("Get Reimbursement Stats as Staff (200 OK)", func(t *testing.T) {
+		req := setStaffAuth(httptest.NewRequest(http.MethodGet, "/api/v1/reimbursements/stats", nil))
+		rec := httptest.NewRecorder()
+
+		h.GetReimbursementStatsHandler(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200 OK, got %d. Body: %s", rec.Code, rec.Body.String())
+		}
+
+		var resp response.Response
+		_ = json.Unmarshal(rec.Body.Bytes(), &resp)
+		dataBytes, _ := json.Marshal(resp.Data)
+		var stats ReimbursementStatsResponse
+		_ = json.Unmarshal(dataBytes, &stats)
+
+		if stats.PendingAmount < 150000 {
+			t.Errorf("expected pending_amount >= 150000, got %d", stats.PendingAmount)
+		}
+		if stats.DisbursedThisMonth < 250000 {
+			t.Errorf("expected disbursed_this_month >= 250000, got %d", stats.DisbursedThisMonth)
+		}
+		if stats.CompletedCountThisMonth < 1 {
+			t.Errorf("expected completed_count_this_month >= 1, got %d", stats.CompletedCountThisMonth)
+		}
+		if stats.TotalClaimsYear < 2 {
+			t.Errorf("expected total_claims_year >= 2, got %d", stats.TotalClaimsYear)
+		}
+		if stats.AvgAmountPerClaim <= 0 {
+			t.Errorf("expected avg_amount_per_claim > 0, got %d", stats.AvgAmountPerClaim)
 		}
 	})
 }

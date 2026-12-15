@@ -41,6 +41,7 @@ func setHeroAuth(r *http.Request) *http.Request {
 }
 
 func TestSponsorCRUD(t *testing.T) {
+	t.Parallel()
 	pool := getTestPool(t)
 	defer pool.Close()
 
@@ -315,6 +316,7 @@ func TestSponsorCRUD(t *testing.T) {
 }
 
 func TestSponsorVisibilityAndFiltering(t *testing.T) {
+	t.Parallel()
 	pool := getTestPool(t)
 	defer pool.Close()
 
@@ -501,6 +503,7 @@ func TestSponsorVisibilityAndFiltering(t *testing.T) {
 
 
 func TestPublicSponsorKeyWhitelist(t *testing.T) {
+	t.Parallel()
 	pool := getTestPool(t)
 	defer pool.Close()
 
@@ -668,6 +671,7 @@ func TestPublicSponsorKeyWhitelist(t *testing.T) {
 }
 
 func TestSponsorDefensiveHygiene(t *testing.T) {
+	t.Parallel()
 	pool := getTestPool(t)
 	defer pool.Close()
 
@@ -920,3 +924,147 @@ func TestSponsorDefensiveHygiene(t *testing.T) {
 		}
 	})
 }
+
+func TestSponsorStatsHandler(t *testing.T) {
+	t.Parallel()
+	pool := getTestPool(t)
+	defer pool.Close()
+
+	cfg := config.LoadConfig()
+	h := NewSponsorHandler(pool, &cfg)
+
+	t.Run("invalid sponsor uuid returns 400", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/sponsors/invalid-uuid/stats", nil)
+		req.SetPathValue("id", "invalid-uuid")
+		req = setStaffAuth(req)
+		rec := httptest.NewRecorder()
+
+		h.GetSponsorStatsHandler(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("expected 400 Bad Request, got %d", rec.Code)
+		}
+	})
+
+	t.Run("non-existent sponsor returns 404", func(t *testing.T) {
+		randomID := uuid.New().String()
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/sponsors/"+randomID+"/stats", nil)
+		req.SetPathValue("id", randomID)
+		req = setStaffAuth(req)
+		rec := httptest.NewRecorder()
+
+		h.GetSponsorStatsHandler(rec, req)
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("expected 404 Not Found, got %d", rec.Code)
+		}
+	})
+
+	t.Run("valid sponsor returns accurate stats", func(t *testing.T) {
+		ctx := context.Background()
+
+		// 1. Create a sponsor
+		var sponsorID uuid.UUID
+		err := pool.QueryRow(ctx, `
+			INSERT INTO sponsors (name, email)
+			VALUES ('Stats Sponsor Test', 'stats-sponsor@test.com')
+			RETURNING id
+		`).Scan(&sponsorID)
+		if err != nil {
+			t.Fatalf("failed to insert sponsor: %v", err)
+		}
+		t.Cleanup(func() {
+			_, _ = pool.Exec(ctx, "DELETE FROM sponsors WHERE id = $1", sponsorID)
+		})
+
+		// 2. Insert food item
+		var foodItemID int
+		err = pool.QueryRow(ctx, `
+			INSERT INTO food_items (name)
+			VALUES ('Stats Rice Test ' || gen_random_uuid())
+			RETURNING id
+		`).Scan(&foodItemID)
+		if err != nil {
+			t.Fatalf("failed to insert food item: %v", err)
+		}
+		t.Cleanup(func() {
+			_, _ = pool.Exec(ctx, "DELETE FROM food_items WHERE id = $1", foodItemID)
+		})
+
+		// 3. Insert a completed donation with food items
+		var completedDonationID uuid.UUID
+		err = pool.QueryRow(ctx, `
+			INSERT INTO donations (sponsor_id, event_at, quota, status)
+			VALUES ($1, NOW() - INTERVAL '1 day', 10, 'completed')
+			RETURNING id
+		`, sponsorID).Scan(&completedDonationID)
+		if err != nil {
+			t.Fatalf("failed to insert completed donation: %v", err)
+		}
+		t.Cleanup(func() {
+			_, _ = pool.Exec(ctx, "DELETE FROM foods WHERE donation_id = $1", completedDonationID)
+			_, _ = pool.Exec(ctx, "DELETE FROM donations WHERE id = $1", completedDonationID)
+		})
+
+		// Add 5.5 kg of food to completed donation
+		_, err = pool.Exec(ctx, `
+			INSERT INTO foods (donation_id, food_item_id, quantity, unit)
+			VALUES ($1, $2, 5.5, 'kg')
+		`, completedDonationID, foodItemID)
+		if err != nil {
+			t.Fatalf("failed to insert food: %v", err)
+		}
+
+		// 4. Insert an active/open donation
+		var activeDonationID uuid.UUID
+		err = pool.QueryRow(ctx, `
+			INSERT INTO donations (sponsor_id, event_at, quota, status)
+			VALUES ($1, NOW() + INTERVAL '1 day', 10, 'open')
+			RETURNING id
+		`, sponsorID).Scan(&activeDonationID)
+		if err != nil {
+			t.Fatalf("failed to insert active donation: %v", err)
+		}
+		t.Cleanup(func() {
+			_, _ = pool.Exec(ctx, "DELETE FROM donations WHERE id = $1", activeDonationID)
+		})
+
+		// 5. Call GetSponsorStatsHandler
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/sponsors/"+sponsorID.String()+"/stats", nil)
+		req.SetPathValue("id", sponsorID.String())
+		req = setStaffAuth(req)
+		rec := httptest.NewRecorder()
+
+		h.GetSponsorStatsHandler(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200 OK, got %d: %s", rec.Code, rec.Body.String())
+		}
+
+		var resp response.Response
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("failed to unmarshal response: %v", err)
+		}
+
+		dataBytes, _ := json.Marshal(resp.Data)
+		var stats SponsorStatsResponse
+		if err := json.Unmarshal(dataBytes, &stats); err != nil {
+			t.Fatalf("failed to unmarshal stats data: %v", err)
+		}
+
+		if stats.TotalDonations != 2 {
+			t.Errorf("expected 2 total donations, got %d", stats.TotalDonations)
+		}
+		if stats.CompletedDonations != 1 {
+			t.Errorf("expected 1 completed donation, got %d", stats.CompletedDonations)
+		}
+		if stats.ActiveDonations != 1 {
+			t.Errorf("expected 1 active donation, got %d", stats.ActiveDonations)
+		}
+		if stats.TotalWeightKg != 5.5 {
+			t.Errorf("expected 5.5 kg total weight, got %f", stats.TotalWeightKg)
+		}
+		if stats.TotalFoodItems != 1 {
+			t.Errorf("expected 1 food item count, got %d", stats.TotalFoodItems)
+		}
+	})
+}
+

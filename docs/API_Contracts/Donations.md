@@ -66,6 +66,7 @@
 | Method | Endpoint | Auth | Role Guardrails | Description |
 | :--- | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/donations` | Optional Bearer | Public / Hero / Staff | List donations. Public callers receive active (`open`, `closed`) and recent past (`completed` within 72h window) distributions; staff callers view all statuses with search and status filters. |
+| `GET` | `/api/v1/donations/stats` | None (Public) | Public / All | Retrieve platform-wide impact statistics (`total_donations_completed`, `total_sponsors_active`, `total_beneficiaries_served`, and rescued foods in `total_weight_kg`, `total_volume_liters`, `total_portions`). |
 | `GET` | `/api/v1/donations/:id` | Optional Bearer | Public / Hero / Staff | Retrieve a single donation by UUID. Drafts, hidden distributions, and past distributions older than 72h are restricted to staff. |
 | `POST` | `/api/v1/donations` | Bearer JWT | Operational (`division_id = 3`) or `super` | Create a new donation in `draft` status with associated foods and optional target categories. |
 | `PATCH` | `/api/v1/donations/:id` | Bearer JWT | Operational (`division_id = 3`) or `super` | Safe partial update of a donation. Completed and cancelled donations are immutable (`400 VAL_001`). Open donations reject past `event_at` (`400 VAL_001`). |
@@ -102,6 +103,7 @@ Retrieves a paginated list of food donations.
 | `limit` | integer | No | `20` | Records per page (maximum `100`, bounded dynamically by `PAGINATION_MAX_LIMIT`). |
 | `status` | string | No | `open` (public) / `all` (staff) | Filter by status. Public callers accept `open` or `completed`. Staff accept any status. |
 | `search` | string | No | `null` | Substring match against address and sponsor name (staff only). Wildcard characters `\`, `%`, and `_` are escaped automatically. |
+| `sponsor_id` | string (UUID) | No | `null` | Filter donations belonging to a specific sponsor. Must be a valid UUID (`VAL_001` if malformed). Supported for both staff and public reads. |
 
 #### Responses
 
@@ -367,6 +369,35 @@ Aborts a scheduled food distribution.
 * **Method:** `POST`
 * **Path:** `/api/v1/donations/:id/cancel`
 * **Prerequisites:** Current status must be `draft`, `open`, or `closed`.
+
+---
+
+### 3.7 Get Global Donation Statistics (Public Impact)
+
+Retrieves platform-wide cumulative food rescue and distribution impact metrics for the public landing page and transparency reports. Does not require authentication.
+
+* **Method:** `GET`
+* **Path:** `/api/v1/donations/stats`
+* **Authentication:** None (Public)
+* **Rate Limiting:** Standard IP Token Bucket (60 req/min per IP)
+
+#### Responses
+
+##### `200 OK`
+```json
+{
+  "status": "success",
+  "message": "Global donation statistics retrieved successfully",
+  "data": {
+    "total_donations_completed": 48,
+    "total_sponsors_active": 14,
+    "total_beneficiaries_served": 1250,
+    "total_weight_kg": 340.5,
+    "total_volume_liters": 120.0,
+    "total_portions": 4850
+  }
+}
+```
 
 ---
 

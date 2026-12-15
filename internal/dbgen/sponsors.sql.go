@@ -145,6 +145,72 @@ func (q *Queries) GetSponsorByIDForUpdate(ctx context.Context, id uuid.UUID) (Sp
 	return i, err
 }
 
+const getSponsorStats = `-- name: GetSponsorStats :one
+SELECT 
+    -- Donation Status Breakdown
+    COUNT(*)::BIGINT AS total_donations,
+    COUNT(*) FILTER (WHERE d.status = 'completed')::BIGINT AS completed_donations,
+    COUNT(*) FILTER (WHERE d.status IN ('open', 'closed'))::BIGINT AS active_donations,
+    COUNT(*) FILTER (WHERE d.status = 'cancelled')::BIGINT AS cancelled_donations,
+    
+    -- Food metrics from completed donations
+    COALESCE(SUM(
+        CASE 
+            WHEN d.status = 'completed' AND f.unit = 'kg' THEN f.quantity
+            WHEN d.status = 'completed' AND f.unit = 'g' THEN f.quantity / 1000.0
+            ELSE 0 
+        END
+    ), 0)::NUMERIC(12,2) AS total_weight_kg,
+    
+    COALESCE(SUM(
+        CASE 
+            WHEN d.status = 'completed' AND f.unit = 'l' THEN f.quantity
+            WHEN d.status = 'completed' AND f.unit = 'ml' THEN f.quantity / 1000.0
+            ELSE 0 
+        END
+    ), 0)::NUMERIC(12,2) AS total_volume_liters,
+    
+    COALESCE(SUM(
+        CASE 
+            WHEN d.status = 'completed' AND f.unit IN ('portion', 'pack', 'piece') THEN f.quantity
+            ELSE 0 
+        END
+    ), 0)::NUMERIC(12,2) AS total_portions,
+
+    COALESCE(COUNT(DISTINCT f.food_item_id) FILTER (WHERE d.status = 'completed'), 0)::BIGINT AS total_food_items
+FROM donations d
+LEFT JOIN foods f ON f.donation_id = d.id
+WHERE d.sponsor_id = $1 
+  AND d.deleted_at IS NULL
+`
+
+type GetSponsorStatsRow struct {
+	TotalDonations     int64
+	CompletedDonations int64
+	ActiveDonations    int64
+	CancelledDonations int64
+	TotalWeightKg      pgtype.Numeric
+	TotalVolumeLiters  pgtype.Numeric
+	TotalPortions      pgtype.Numeric
+	TotalFoodItems     int64
+}
+
+func (q *Queries) GetSponsorStats(ctx context.Context, sponsorID uuid.UUID) (GetSponsorStatsRow, error) {
+	row := q.db.QueryRow(ctx, getSponsorStats, sponsorID)
+	var i GetSponsorStatsRow
+	err := row.Scan(
+		&i.TotalDonations,
+		&i.CompletedDonations,
+		&i.ActiveDonations,
+		&i.CancelledDonations,
+		&i.TotalWeightKg,
+		&i.TotalVolumeLiters,
+		&i.TotalPortions,
+		&i.TotalFoodItems,
+	)
+	return i, err
+}
+
 const listSponsors = `-- name: ListSponsors :many
 SELECT id, name, variant, address, email, phone, logo, hidden, hide_donations, created_at, updated_at, deleted_at
 FROM sponsors

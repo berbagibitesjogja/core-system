@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/berbagibitesjogja/core-system/internal/auth"
 	"github.com/berbagibitesjogja/core-system/internal/config"
@@ -16,26 +18,32 @@ import (
 )
 
 func TestHeroesHandlers(t *testing.T) {
+	t.Parallel()
 	pool := getTestPool(t)
 	defer pool.Close()
 
 	cfg := config.LoadConfig()
 	h := NewHeroHandler(pool, &cfg)
 
-	// Pre-create staff user with UGM email to test BecomeHeroHandler + auto-enroll
-	staffEmail := "staff.becomes.hero@mail.ugm.ac.id"
+	// Pre-create staff user with unique UGM email and phone to test BecomeHeroHandler + auto-enroll safely in parallel
+	randomSuffix := uuid.New().String()[:8]
+	staffEmail := "staff.becomes.hero." + randomSuffix + "@mail.ugm.ac.id"
+	staffPhone := fmt.Sprintf("6287%08d", time.Now().UnixNano()%100000000)
 	var staffUserID uuid.UUID
 	err := pool.QueryRow(context.Background(), `
 		INSERT INTO users (email, name, phone_number, is_active, email_verified_at)
-		VALUES ($1, 'Staff Hero Candidate', '628777777777', true, NOW())
+		VALUES ($1, 'Staff Hero Candidate', $2, true, NOW())
 		RETURNING id
-	`, staffEmail).Scan(&staffUserID)
+	`, staffEmail, staffPhone).Scan(&staffUserID)
 	if err != nil {
 		t.Fatalf("failed to insert test user: %v", err)
 	}
-	defer func() {
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), "DELETE FROM hero_categories WHERE hero_id = $1", staffUserID)
+		_, _ = pool.Exec(context.Background(), "DELETE FROM heroes WHERE user_id = $1", staffUserID)
+		_, _ = pool.Exec(context.Background(), "DELETE FROM staff WHERE user_id = $1", staffUserID)
 		_, _ = pool.Exec(context.Background(), "DELETE FROM users WHERE id = $1", staffUserID)
-	}()
+	})
 
 	_, err = pool.Exec(context.Background(), `
 		INSERT INTO staff (user_id, division_id, role)

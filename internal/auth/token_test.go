@@ -165,3 +165,35 @@ func TestHashTokenDeterministic(t *testing.T) {
 		t.Fatalf("hash contains unexpected spaces: %q", h1)
 	}
 }
+
+func TestConfigurablePasswordCost(t *testing.T) {
+	defer ResetPasswordCost()
+
+	if GetPasswordCost() != 10 {
+		t.Fatalf("expected default password cost to be 10, got %d", GetPasswordCost())
+	}
+
+	SetPasswordCost(4)
+	if GetPasswordCost() != 4 {
+		t.Fatalf("expected configured password cost to be 4, got %d", GetPasswordCost())
+	}
+
+	hash, err := HashPassword("testPassword123!")
+	if err != nil {
+		t.Fatalf("failed to hash password: %v", err)
+	}
+
+	// Bcrypt hash header with cost 4 is $2a$04$
+	if !strings.HasPrefix(hash, "$2a$04$") {
+		t.Fatalf("expected hash to start with $2a$04$, got: %s", hash[:7])
+	}
+
+	if !CheckPassword("testPassword123!", hash) {
+		t.Fatalf("expected CheckPassword to verify cost-4 hash successfully")
+	}
+
+	ResetPasswordCost()
+	if GetPasswordCost() != 10 {
+		t.Fatalf("expected reset cost to be 10, got %d", GetPasswordCost())
+	}
+}

@@ -1,0 +1,76 @@
+info:
+  name: Update My Profile
+  type: http
+  seq: 2
+
+http:
+  method: PATCH
+  url: "{{base_url}}/users/me"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Tim IT",
+        "phone_number": "6200000000001",
+        "bio": "Volunteer and food rescuer",
+        "address": "Jl. Kaliurang KM 5, Sleman, DIY"
+      }
+      // {
+      //   "name"?: max 255
+      //   "phone_number"?: max 20, unique
+      //   "bio"?: max 500
+      //   "address"?: string
+      // }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: "200"
+    request:
+      url: "{{base_url}}/users/me"
+      method: PATCH
+      body:
+        type: json
+        data: |-
+          {
+            "name": "Tim IT",
+            "phone_number": "6200000000001",
+            "bio": "Volunteer and food rescuer",
+            "address": "Jl. Kaliurang KM 5, Sleman, DIY"
+          }
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: content-type
+          value: application/json; charset=utf-8
+      body:
+        type: json
+        data: |-
+          {
+            "status": "success",
+            "message": "User profile updated successfully",
+            "data": {
+              "id": "00000000-0000-0000-0000-000000000001",
+              "email": "it@berbagibitesjogja.com",
+              "name": "Tim IT",
+              "phone_number": "6200000000001",
+              "bio": "Volunteer and food rescuer",
+              "address": "Jl. Kaliurang KM 5, Sleman, DIY",
+              "profile_pic": null,
+              "is_active": true,
+              "is_staff": true,
+              "role": "super",
+              "division_id": 1,
+              "division_name": "IT",
+              "is_hero": false,
+              "email_verified_at": "2026-11-19T09:27:23+07:00",
+              "created_at": "2026-11-19T09:27:23+07:00",
+              "updated_at": "2026-11-19T11:51:52+07:00"
+            }
+          }

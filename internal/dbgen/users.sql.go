@@ -296,6 +296,54 @@ func (q *Queries) MarkEmailVerified(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
+const updateUserBasicProfile = `-- name: UpdateUserBasicProfile :exec
+UPDATE users
+SET name = $2,
+    phone_number = $3,
+    updated_at = NOW()
+WHERE id = $1 AND deleted_at IS NULL
+`
+
+type UpdateUserBasicProfileParams struct {
+	ID          uuid.UUID
+	Name        string
+	PhoneNumber pgtype.Text
+}
+
+func (q *Queries) UpdateUserBasicProfile(ctx context.Context, arg UpdateUserBasicProfileParams) error {
+	_, err := q.db.Exec(ctx, updateUserBasicProfile, arg.ID, arg.Name, arg.PhoneNumber)
+	return err
+}
+
+const updateUserSelfProfile = `-- name: UpdateUserSelfProfile :exec
+UPDATE users
+SET name = $2,
+    phone_number = $3,
+    bio = $4,
+    address = $5,
+    updated_at = NOW()
+WHERE id = $1 AND deleted_at IS NULL
+`
+
+type UpdateUserSelfProfileParams struct {
+	ID          uuid.UUID
+	Name        string
+	PhoneNumber pgtype.Text
+	Bio         pgtype.Text
+	Address     pgtype.Text
+}
+
+func (q *Queries) UpdateUserSelfProfile(ctx context.Context, arg UpdateUserSelfProfileParams) error {
+	_, err := q.db.Exec(ctx, updateUserSelfProfile,
+		arg.ID,
+		arg.Name,
+		arg.PhoneNumber,
+		arg.Bio,
+		arg.Address,
+	)
+	return err
+}
+
 const userExists = `-- name: UserExists :one
 SELECT EXISTS(
     SELECT 1 FROM users

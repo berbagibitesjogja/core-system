@@ -8,14 +8,15 @@ http:
   url: "{{base_url}}/reimbursements/:id"
   params:
     - name: id
-      value: c647d7da-ee8d-4584-92f7-7ebe31d9ece8
+      value: c2bcc8ae-90c5-4ede-a34d-3fc5c8381968
       type: path
   body:
     type: json
     data: |-
       {
         "notes": "Gausah beli beli, 2026 simpen dolar",
-        "status": "completed"
+        "status": "completed",
+        "paid_by": "00000000-0000-0000-0000-000000000001"
       }
       // {
       //   "amount"?: int
@@ -27,6 +28,7 @@ http:
       //   "paid_by"?: uuid
       //   "paid_at"?: YYYY-MM-DDTHH:MM:SS
       //   "rejection_reason"?: unlimited
+      //   "reference_number"?: max 100
       //   "file_ids"?: uuid[]
       // }
   auth: inherit
@@ -44,7 +46,7 @@ examples:
       method: PATCH
       params:
         - name: id
-          value: c647d7da-ee8d-4584-92f7-7ebe31d9ece8
+          value: 8540a0cc-f847-4de1-9879-8b5302089afb
           type: path
       body:
         type: json
@@ -63,6 +65,7 @@ examples:
           //   "paid_by"?: uuid
           //   "paid_at"?: YYYY-MM-DDTHH:MM:SS
           //   "rejection_reason"?: unlimited
+          //   "reference_number"?: max 100
           //   "file_ids"?: uuid[]
           // }
     response:
@@ -88,13 +91,13 @@ examples:
         - name: x-frame-options
           value: DENY
         - name: x-request-id
-          value: ref_234a946a
+          value: ref_35959afa
         - name: x-xss-protection
           value: 1; mode=block
         - name: date
-          value: Fri, 06 Nov 2026 19:28:45 GMT
+          value: Thu, 19 Nov 2026 08:25:41 GMT
         - name: content-length
-          value: "463"
+          value: "602"
       body:
         type: json
         data: |-
@@ -102,8 +105,11 @@ examples:
             "status": "success",
             "message": "Reimbursement updated successfully",
             "data": {
-              "id": "c647d7da-ee8d-4584-92f7-7ebe31d9ece8",
+              "id": "8540a0cc-f847-4de1-9879-8b5302089afb",
               "user_id": "00000000-0000-0000-0000-000000000001",
+              "applicant_name": "Tim IT",
+              "applicant_email": "it@berbagibitesjogja.com",
+              "applicant_avatar": null,
               "amount": 1000,
               "method": "Bank Plecit",
               "target": "000001",
@@ -111,10 +117,12 @@ examples:
               "status": "completed",
               "payment_proof": null,
               "paid_by": null,
+              "paid_by_name": null,
               "paid_at": null,
               "rejection_reason": null,
+              "reference_number": null,
               "file_ids": [],
-              "created_at": "2026-11-07T02:25:46+07:00",
-              "updated_at": "2026-11-07T02:28:45+07:00"
+              "created_at": "2026-11-19T15:24:58+07:00",
+              "updated_at": "2026-11-19T15:25:41+07:00"
             }
           }

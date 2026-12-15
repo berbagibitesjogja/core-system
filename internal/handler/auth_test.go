@@ -14,9 +14,16 @@ import (
 	"github.com/berbagibitesjogja/core-system/internal/config"
 	"github.com/berbagibitesjogja/core-system/internal/response"
 	"github.com/google/uuid"
+	"golang.org/x/crypto/bcrypt"
 )
 
+func init() {
+	// Set bcrypt to minimum allowable cost (4) in tests for ultra-fast hashing
+	auth.SetPasswordCost(bcrypt.MinCost)
+}
+
 func TestRegisterHandler(t *testing.T) {
+	t.Parallel()
 	pool := getTestPool(t)
 	defer pool.Close()
 
@@ -298,6 +305,7 @@ func TestRegisterHandler(t *testing.T) {
 }
 
 func TestLoginRefreshAndLogoutFlow(t *testing.T) {
+	t.Parallel()
 	pool := getTestPool(t)
 	defer pool.Close()
 

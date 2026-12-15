@@ -539,6 +539,7 @@ type Reimbursement struct {
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 	DeletedAt       pgtype.Timestamptz
+	ReferenceNumber pgtype.Text
 }
 
 type ReimbursementFile struct {
