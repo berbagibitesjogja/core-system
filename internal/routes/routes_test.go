@@ -183,6 +183,7 @@ func TestActorBoundariesInRoutes(t *testing.T) {
 		// Reimbursements (reimbursement.go)
 		{http.MethodPost, "/api/v1/reimbursements", TierStaffOnly},
 		{http.MethodGet, "/api/v1/reimbursements", TierStaffOnly},
+		{http.MethodGet, "/api/v1/reimbursements/stats", TierStaffOnly},
 		{http.MethodGet, "/api/v1/reimbursements/00000000-0000-0000-0000-000000009999", TierStaffOnly},
 		{http.MethodPatch, "/api/v1/reimbursements/00000000-0000-0000-0000-000000009999", TierStaffOnly},
 		{http.MethodDelete, "/api/v1/reimbursements/00000000-0000-0000-0000-000000009999", TierStaffOnly},

@@ -7,6 +7,7 @@ package dbgen
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -72,7 +73,7 @@ INSERT INTO reimbursements (
 ) VALUES (
     $1, $2, $3, $4, $5, 'pending'
 )
-RETURNING id, user_id, amount, method, target, notes, status, payment_proof, paid_by, paid_at, rejection_reason, created_at, updated_at, deleted_at
+RETURNING id, user_id, amount, method, target, notes, status, payment_proof, paid_by, paid_at, rejection_reason, reference_number, created_at, updated_at, deleted_at
 `
 
 type CreateReimbursementParams struct {
@@ -83,7 +84,25 @@ type CreateReimbursementParams struct {
 	Notes  pgtype.Text
 }
 
-func (q *Queries) CreateReimbursement(ctx context.Context, arg CreateReimbursementParams) (Reimbursement, error) {
+type CreateReimbursementRow struct {
+	ID              uuid.UUID
+	UserID          uuid.UUID
+	Amount          int64
+	Method          string
+	Target          string
+	Notes           pgtype.Text
+	Status          string
+	PaymentProof    pgtype.UUID
+	PaidBy          pgtype.UUID
+	PaidAt          pgtype.Timestamptz
+	RejectionReason pgtype.Text
+	ReferenceNumber pgtype.Text
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	DeletedAt       pgtype.Timestamptz
+}
+
+func (q *Queries) CreateReimbursement(ctx context.Context, arg CreateReimbursementParams) (CreateReimbursementRow, error) {
 	row := q.db.QueryRow(ctx, createReimbursement,
 		arg.UserID,
 		arg.Amount,
@@ -91,7 +110,7 @@ func (q *Queries) CreateReimbursement(ctx context.Context, arg CreateReimburseme
 		arg.Target,
 		arg.Notes,
 	)
-	var i Reimbursement
+	var i CreateReimbursementRow
 	err := row.Scan(
 		&i.ID,
 		&i.UserID,
@@ -104,6 +123,7 @@ func (q *Queries) CreateReimbursement(ctx context.Context, arg CreateReimburseme
 		&i.PaidBy,
 		&i.PaidAt,
 		&i.RejectionReason,
+		&i.ReferenceNumber,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
@@ -122,15 +142,48 @@ func (q *Queries) DeleteReimbursementFilesByReimbursementID(ctx context.Context,
 }
 
 const getReimbursementByID = `-- name: GetReimbursementByID :one
-SELECT id, user_id, amount, method, target, notes, status, payment_proof, paid_by, paid_at, rejection_reason, created_at, updated_at, deleted_at
-FROM reimbursements
-WHERE id = $1 AND deleted_at IS NULL
+SELECT 
+    r.id, r.user_id, r.amount, r.method, r.target, r.notes, r.status, 
+    r.payment_proof, r.paid_by, r.paid_at, r.rejection_reason, r.reference_number,
+    r.created_at, r.updated_at, r.deleted_at,
+    u.name AS applicant_name,
+    u.email AS applicant_email,
+    u.profile_pic AS applicant_avatar_id,
+    u.pfp_external_url AS applicant_oauth_avatar,
+    p.name AS paid_by_name
+FROM reimbursements r
+JOIN users u ON u.id = r.user_id
+LEFT JOIN users p ON p.id = r.paid_by
+WHERE r.id = $1 AND r.deleted_at IS NULL
 LIMIT 1
 `
 
-func (q *Queries) GetReimbursementByID(ctx context.Context, id uuid.UUID) (Reimbursement, error) {
+type GetReimbursementByIDRow struct {
+	ID                   uuid.UUID
+	UserID               uuid.UUID
+	Amount               int64
+	Method               string
+	Target               string
+	Notes                pgtype.Text
+	Status               string
+	PaymentProof         pgtype.UUID
+	PaidBy               pgtype.UUID
+	PaidAt               pgtype.Timestamptz
+	RejectionReason      pgtype.Text
+	ReferenceNumber      pgtype.Text
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+	DeletedAt            pgtype.Timestamptz
+	ApplicantName        string
+	ApplicantEmail       string
+	ApplicantAvatarID    pgtype.UUID
+	ApplicantOauthAvatar pgtype.Text
+	PaidByName           pgtype.Text
+}
+
+func (q *Queries) GetReimbursementByID(ctx context.Context, id uuid.UUID) (GetReimbursementByIDRow, error) {
 	row := q.db.QueryRow(ctx, getReimbursementByID, id)
-	var i Reimbursement
+	var i GetReimbursementByIDRow
 	err := row.Scan(
 		&i.ID,
 		&i.UserID,
@@ -143,9 +196,47 @@ func (q *Queries) GetReimbursementByID(ctx context.Context, id uuid.UUID) (Reimb
 		&i.PaidBy,
 		&i.PaidAt,
 		&i.RejectionReason,
+		&i.ReferenceNumber,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.ApplicantName,
+		&i.ApplicantEmail,
+		&i.ApplicantAvatarID,
+		&i.ApplicantOauthAvatar,
+		&i.PaidByName,
+	)
+	return i, err
+}
+
+const getReimbursementStats = `-- name: GetReimbursementStats :one
+SELECT
+    COALESCE(SUM(amount) FILTER (WHERE status = 'pending'), 0)::BIGINT AS pending_amount,
+    COALESCE(SUM(amount) FILTER (WHERE status = 'completed' AND paid_at >= date_trunc('month', NOW())), 0)::BIGINT AS disbursed_this_month,
+    COUNT(*) FILTER (WHERE status = 'completed' AND paid_at >= date_trunc('month', NOW()))::BIGINT AS completed_count_this_month,
+    COUNT(*) FILTER (WHERE created_at >= date_trunc('year', NOW()))::BIGINT AS total_claims_year,
+    COALESCE(ROUND(AVG(amount) FILTER (WHERE status = 'completed')), 0)::BIGINT AS avg_amount_per_claim
+FROM reimbursements
+WHERE deleted_at IS NULL
+`
+
+type GetReimbursementStatsRow struct {
+	PendingAmount           int64
+	DisbursedThisMonth      int64
+	CompletedCountThisMonth int64
+	TotalClaimsYear         int64
+	AvgAmountPerClaim       int64
+}
+
+func (q *Queries) GetReimbursementStats(ctx context.Context) (GetReimbursementStatsRow, error) {
+	row := q.db.QueryRow(ctx, getReimbursementStats)
+	var i GetReimbursementStatsRow
+	err := row.Scan(
+		&i.PendingAmount,
+		&i.DisbursedThisMonth,
+		&i.CompletedCountThisMonth,
+		&i.TotalClaimsYear,
+		&i.AvgAmountPerClaim,
 	)
 	return i, err
 }
@@ -183,13 +274,23 @@ func (q *Queries) ListReimbursementFilesByReimbursementID(ctx context.Context, r
 }
 
 const listReimbursements = `-- name: ListReimbursements :many
-SELECT id, user_id, amount, method, target, notes, status, payment_proof, paid_by, paid_at, rejection_reason, created_at, updated_at, deleted_at
-FROM reimbursements
-WHERE deleted_at IS NULL
-  AND ($3::uuid IS NULL OR user_id = $3)
-  AND ($4::text IS NULL OR status = $4)
-  AND ($5::text IS NULL OR (notes ILIKE '%' || $5 || '%' OR target ILIKE '%' || $5 || '%'))
-ORDER BY created_at DESC
+SELECT 
+    r.id, r.user_id, r.amount, r.method, r.target, r.notes, r.status, 
+    r.payment_proof, r.paid_by, r.paid_at, r.rejection_reason, r.reference_number,
+    r.created_at, r.updated_at, r.deleted_at,
+    u.name AS applicant_name,
+    u.email AS applicant_email,
+    u.profile_pic AS applicant_avatar_id,
+    u.pfp_external_url AS applicant_oauth_avatar,
+    p.name AS paid_by_name
+FROM reimbursements r
+JOIN users u ON u.id = r.user_id
+LEFT JOIN users p ON p.id = r.paid_by
+WHERE r.deleted_at IS NULL
+  AND ($3::uuid IS NULL OR r.user_id = $3)
+  AND ($4::text IS NULL OR r.status = $4)
+  AND ($5::text IS NULL OR (r.notes ILIKE '%' || $5 || '%' OR r.target ILIKE '%' || $5 || '%'))
+ORDER BY r.created_at DESC
 LIMIT $1 OFFSET $2
 `
 
@@ -201,7 +302,30 @@ type ListReimbursementsParams struct {
 	Search pgtype.Text
 }
 
-func (q *Queries) ListReimbursements(ctx context.Context, arg ListReimbursementsParams) ([]Reimbursement, error) {
+type ListReimbursementsRow struct {
+	ID                   uuid.UUID
+	UserID               uuid.UUID
+	Amount               int64
+	Method               string
+	Target               string
+	Notes                pgtype.Text
+	Status               string
+	PaymentProof         pgtype.UUID
+	PaidBy               pgtype.UUID
+	PaidAt               pgtype.Timestamptz
+	RejectionReason      pgtype.Text
+	ReferenceNumber      pgtype.Text
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+	DeletedAt            pgtype.Timestamptz
+	ApplicantName        string
+	ApplicantEmail       string
+	ApplicantAvatarID    pgtype.UUID
+	ApplicantOauthAvatar pgtype.Text
+	PaidByName           pgtype.Text
+}
+
+func (q *Queries) ListReimbursements(ctx context.Context, arg ListReimbursementsParams) ([]ListReimbursementsRow, error) {
 	rows, err := q.db.Query(ctx, listReimbursements,
 		arg.Limit,
 		arg.Offset,
@@ -213,9 +337,9 @@ func (q *Queries) ListReimbursements(ctx context.Context, arg ListReimbursements
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Reimbursement
+	var items []ListReimbursementsRow
 	for rows.Next() {
-		var i Reimbursement
+		var i ListReimbursementsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.UserID,
@@ -228,9 +352,15 @@ func (q *Queries) ListReimbursements(ctx context.Context, arg ListReimbursements
 			&i.PaidBy,
 			&i.PaidAt,
 			&i.RejectionReason,
+			&i.ReferenceNumber,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.DeletedAt,
+			&i.ApplicantName,
+			&i.ApplicantEmail,
+			&i.ApplicantAvatarID,
+			&i.ApplicantOauthAvatar,
+			&i.PaidByName,
 		); err != nil {
 			return nil, err
 		}
@@ -275,9 +405,10 @@ SET
     paid_by = $8,
     paid_at = $9,
     rejection_reason = $10,
+    reference_number = $11,
     updated_at = NOW()
 WHERE id = $1 AND deleted_at IS NULL
-RETURNING id, user_id, amount, method, target, notes, status, payment_proof, paid_by, paid_at, rejection_reason, created_at, updated_at, deleted_at
+RETURNING id, user_id, amount, method, target, notes, status, payment_proof, paid_by, paid_at, rejection_reason, reference_number, created_at, updated_at, deleted_at
 `
 
 type UpdateReimbursementParams struct {
@@ -291,9 +422,28 @@ type UpdateReimbursementParams struct {
 	PaidBy          pgtype.UUID
 	PaidAt          pgtype.Timestamptz
 	RejectionReason pgtype.Text
+	ReferenceNumber pgtype.Text
 }
 
-func (q *Queries) UpdateReimbursement(ctx context.Context, arg UpdateReimbursementParams) (Reimbursement, error) {
+type UpdateReimbursementRow struct {
+	ID              uuid.UUID
+	UserID          uuid.UUID
+	Amount          int64
+	Method          string
+	Target          string
+	Notes           pgtype.Text
+	Status          string
+	PaymentProof    pgtype.UUID
+	PaidBy          pgtype.UUID
+	PaidAt          pgtype.Timestamptz
+	RejectionReason pgtype.Text
+	ReferenceNumber pgtype.Text
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	DeletedAt       pgtype.Timestamptz
+}
+
+func (q *Queries) UpdateReimbursement(ctx context.Context, arg UpdateReimbursementParams) (UpdateReimbursementRow, error) {
 	row := q.db.QueryRow(ctx, updateReimbursement,
 		arg.ID,
 		arg.Amount,
@@ -305,8 +455,9 @@ func (q *Queries) UpdateReimbursement(ctx context.Context, arg UpdateReimburseme
 		arg.PaidBy,
 		arg.PaidAt,
 		arg.RejectionReason,
+		arg.ReferenceNumber,
 	)
-	var i Reimbursement
+	var i UpdateReimbursementRow
 	err := row.Scan(
 		&i.ID,
 		&i.UserID,
@@ -319,6 +470,7 @@ func (q *Queries) UpdateReimbursement(ctx context.Context, arg UpdateReimburseme
 		&i.PaidBy,
 		&i.PaidAt,
 		&i.RejectionReason,
+		&i.ReferenceNumber,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,

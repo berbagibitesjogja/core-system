@@ -36,6 +36,7 @@ func TestReimbursementRoutes(t *testing.T) {
 	}{
 		{"Create Reimbursement", http.MethodPost, "/api/v1/reimbursements"},
 		{"List Reimbursements", http.MethodGet, "/api/v1/reimbursements"},
+		{"Get Reimbursement Stats", http.MethodGet, "/api/v1/reimbursements/stats"},
 		{"Get Reimbursement", http.MethodGet, "/api/v1/reimbursements/00000000-0000-0000-0000-000000009999"},
 		{"Update Reimbursement", http.MethodPatch, "/api/v1/reimbursements/00000000-0000-0000-0000-000000009999"},
 		{"Delete Reimbursement", http.MethodDelete, "/api/v1/reimbursements/00000000-0000-0000-0000-000000009999"},

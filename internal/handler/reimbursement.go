@@ -50,6 +50,9 @@ type CreateReimbursementRequest struct {
 type ReimbursementResponse struct {
 	ID              string   `json:"id"`
 	UserID          string   `json:"user_id"`
+	ApplicantName   string   `json:"applicant_name"`
+	ApplicantEmail  string   `json:"applicant_email"`
+	ApplicantAvatar *string  `json:"applicant_avatar"`
 	Amount          int64    `json:"amount"`
 	Method          string   `json:"method"`
 	Target          string   `json:"target"`
@@ -57,14 +60,24 @@ type ReimbursementResponse struct {
 	Status          string   `json:"status"`
 	PaymentProof    *string  `json:"payment_proof"`
 	PaidBy          *string  `json:"paid_by"`
+	PaidByName      *string  `json:"paid_by_name"`
 	PaidAt          *string  `json:"paid_at"`
 	RejectionReason *string  `json:"rejection_reason"`
+	ReferenceNumber *string  `json:"reference_number"`
 	FileIDs         []string `json:"file_ids"`
 	CreatedAt       string   `json:"created_at"`
 	UpdatedAt       string   `json:"updated_at"`
 }
 
-func toReimbursementResponse(item dbgen.Reimbursement, fileIDs []string) ReimbursementResponse {
+type ReimbursementStatsResponse struct {
+	PendingAmount           int64 `json:"pending_amount"`
+	DisbursedThisMonth      int64 `json:"disbursed_this_month"`
+	CompletedCountThisMonth int64 `json:"completed_count_this_month"`
+	TotalClaimsYear         int64 `json:"total_claims_year"`
+	AvgAmountPerClaim       int64 `json:"avg_amount_per_claim"`
+}
+
+func toReimbursementResponse(item dbgen.GetReimbursementByIDRow, fileIDs []string) ReimbursementResponse {
 	var notes *string
 	if item.Notes.Valid {
 		str := item.Notes.String
@@ -83,6 +96,12 @@ func toReimbursementResponse(item dbgen.Reimbursement, fileIDs []string) Reimbur
 		paidBy = &str
 	}
 
+	var paidByName *string
+	if item.PaidByName.Valid {
+		str := item.PaidByName.String
+		paidByName = &str
+	}
+
 	var paidAt *string
 	if item.PaidAt.Valid {
 		str := item.PaidAt.Time.Format(time.RFC3339)
@@ -95,6 +114,21 @@ func toReimbursementResponse(item dbgen.Reimbursement, fileIDs []string) Reimbur
 		rejectionReason = &str
 	}
 
+	var referenceNumber *string
+	if item.ReferenceNumber.Valid {
+		str := item.ReferenceNumber.String
+		referenceNumber = &str
+	}
+
+	var applicantAvatar *string
+	if item.ApplicantAvatarID.Valid {
+		str := uuid.UUID(item.ApplicantAvatarID.Bytes).String()
+		applicantAvatar = &str
+	} else if item.ApplicantOauthAvatar.Valid && item.ApplicantOauthAvatar.String != "" {
+		str := item.ApplicantOauthAvatar.String
+		applicantAvatar = &str
+	}
+
 	if fileIDs == nil {
 		fileIDs = []string{}
 	}
@@ -102,6 +136,9 @@ func toReimbursementResponse(item dbgen.Reimbursement, fileIDs []string) Reimbur
 	return ReimbursementResponse{
 		ID:              item.ID.String(),
 		UserID:          item.UserID.String(),
+		ApplicantName:   item.ApplicantName,
+		ApplicantEmail:  item.ApplicantEmail,
+		ApplicantAvatar: applicantAvatar,
 		Amount:          item.Amount,
 		Method:          item.Method,
 		Target:          item.Target,
@@ -109,12 +146,39 @@ func toReimbursementResponse(item dbgen.Reimbursement, fileIDs []string) Reimbur
 		Status:          item.Status,
 		PaymentProof:    paymentProof,
 		PaidBy:          paidBy,
+		PaidByName:      paidByName,
 		PaidAt:          paidAt,
 		RejectionReason: rejectionReason,
+		ReferenceNumber: referenceNumber,
 		FileIDs:         fileIDs,
 		CreatedAt:       item.CreatedAt.Format(time.RFC3339),
 		UpdatedAt:       item.UpdatedAt.Format(time.RFC3339),
 	}
+}
+
+func listRowToReimbursementResponse(item dbgen.ListReimbursementsRow, fileIDs []string) ReimbursementResponse {
+	return toReimbursementResponse(dbgen.GetReimbursementByIDRow{
+		ID:                   item.ID,
+		UserID:               item.UserID,
+		Amount:               item.Amount,
+		Method:               item.Method,
+		Target:               item.Target,
+		Notes:                item.Notes,
+		Status:               item.Status,
+		PaymentProof:         item.PaymentProof,
+		PaidBy:               item.PaidBy,
+		PaidAt:               item.PaidAt,
+		RejectionReason:      item.RejectionReason,
+		ReferenceNumber:      item.ReferenceNumber,
+		CreatedAt:            item.CreatedAt,
+		UpdatedAt:            item.UpdatedAt,
+		DeletedAt:            item.DeletedAt,
+		ApplicantName:        item.ApplicantName,
+		ApplicantEmail:       item.ApplicantEmail,
+		ApplicantAvatarID:    item.ApplicantAvatarID,
+		ApplicantOauthAvatar: item.ApplicantOauthAvatar,
+		PaidByName:           item.PaidByName,
+	}, fileIDs)
 }
 
 func (h *ReimbursementHandler) CreateReimbursementHandler(w http.ResponseWriter, r *http.Request) {
@@ -217,7 +281,13 @@ func (h *ReimbursementHandler) CreateReimbursementHandler(w http.ResponseWriter,
 		return
 	}
 
-	response.Success(w, http.StatusCreated, "Reimbursement created successfully", toReimbursementResponse(item, createdFileIDs))
+	reloaded, err := h.queries.GetReimbursementByID(r.Context(), item.ID)
+	if err != nil {
+		response.InternalServerError(w, r, err, "Failed to load created reimbursement")
+		return
+	}
+
+	response.Success(w, http.StatusCreated, "Reimbursement created successfully", toReimbursementResponse(reloaded, createdFileIDs))
 }
 
 func (h *ReimbursementHandler) ListReimbursementsHandler(w http.ResponseWriter, r *http.Request) {
@@ -294,7 +364,7 @@ func (h *ReimbursementHandler) ListReimbursementsHandler(w http.ResponseWriter, 
 		for _, f := range files {
 			fileIDs = append(fileIDs, f.FileID.String())
 		}
-		data = append(data, toReimbursementResponse(item, fileIDs))
+		data = append(data, listRowToReimbursementResponse(item, fileIDs))
 	}
 
 	totalPages := int(math.Ceil(float64(total) / float64(limit)))
@@ -375,6 +445,7 @@ func (h *ReimbursementHandler) UpdateReimbursementHandler(w http.ResponseWriter,
 		PaidBy:          existing.PaidBy,
 		PaidAt:          existing.PaidAt,
 		RejectionReason: existing.RejectionReason,
+		ReferenceNumber: existing.ReferenceNumber,
 	}
 
 	fieldErrors := make(map[string]string)
@@ -482,6 +553,26 @@ func (h *ReimbursementHandler) UpdateReimbursementHandler(w http.ResponseWriter,
 		}
 	}
 
+	if rawPaidAt, exists := rawMap["paid_at"]; exists {
+		var pa *string
+		if err := json.Unmarshal(rawPaidAt, &pa); err != nil {
+			fieldErrors["paid_at"] = "Paid at must be a valid RFC3339 timestamp string or null"
+		} else if pa != nil {
+			t, err := time.Parse(time.RFC3339, *pa)
+			if err != nil {
+				fieldErrors["paid_at"] = "Invalid paid_at timestamp format"
+			} else {
+				updateParams.PaidAt = pgtype.Timestamptz{Time: t, Valid: true}
+			}
+		} else {
+			updateParams.PaidAt = pgtype.Timestamptz{Valid: false}
+		}
+	}
+
+	if updateParams.Status == "completed" && !updateParams.PaidAt.Valid {
+		updateParams.PaidAt = pgtype.Timestamptz{Time: time.Now().UTC(), Valid: true}
+	}
+
 	if rawRejection, exists := rawMap["rejection_reason"]; exists {
 		var r *string
 		if err := json.Unmarshal(rawRejection, &r); err != nil {
@@ -495,6 +586,26 @@ func (h *ReimbursementHandler) UpdateReimbursementHandler(w http.ResponseWriter,
 			}
 		} else {
 			updateParams.RejectionReason = pgtype.Text{Valid: false}
+		}
+	}
+
+	if rawRef, exists := rawMap["reference_number"]; exists {
+		var ref *string
+		if err := json.Unmarshal(rawRef, &ref); err != nil {
+			fieldErrors["reference_number"] = "Reference number must be a valid string or null"
+		} else if ref != nil {
+			trimmed := strings.TrimSpace(*ref)
+			if trimmed != "" {
+				if len(trimmed) > 100 {
+					fieldErrors["reference_number"] = "Reference number cannot exceed 100 characters"
+				} else {
+					updateParams.ReferenceNumber = pgtype.Text{String: trimmed, Valid: true}
+				}
+			} else {
+				updateParams.ReferenceNumber = pgtype.Text{Valid: false}
+			}
+		} else {
+			updateParams.ReferenceNumber = pgtype.Text{Valid: false}
 		}
 	}
 
@@ -571,7 +682,13 @@ func (h *ReimbursementHandler) UpdateReimbursementHandler(w http.ResponseWriter,
 		resultFileIDs = append(resultFileIDs, f.FileID.String())
 	}
 
-	response.Success(w, http.StatusOK, "Reimbursement updated successfully", toReimbursementResponse(updated, resultFileIDs))
+	reloaded, err := h.queries.GetReimbursementByID(r.Context(), updated.ID)
+	if err != nil {
+		response.InternalServerError(w, r, err, "Failed to reload updated reimbursement")
+		return
+	}
+
+	response.Success(w, http.StatusOK, "Reimbursement updated successfully", toReimbursementResponse(reloaded, resultFileIDs))
 }
 
 func (h *ReimbursementHandler) DeleteReimbursementHandler(w http.ResponseWriter, r *http.Request) {
@@ -594,5 +711,21 @@ func (h *ReimbursementHandler) DeleteReimbursementHandler(w http.ResponseWriter,
 
 	response.Success(w, http.StatusOK, "Reimbursement deleted successfully", map[string]string{
 		"id": deleted.ID.String(),
+	})
+}
+
+func (h *ReimbursementHandler) GetReimbursementStatsHandler(w http.ResponseWriter, r *http.Request) {
+	stats, err := h.queries.GetReimbursementStats(r.Context())
+	if err != nil {
+		response.InternalServerError(w, r, err, "Failed to retrieve reimbursement statistics")
+		return
+	}
+
+	response.Success(w, http.StatusOK, "Reimbursement stats retrieved successfully", ReimbursementStatsResponse{
+		PendingAmount:           stats.PendingAmount,
+		DisbursedThisMonth:      stats.DisbursedThisMonth,
+		CompletedCountThisMonth: stats.CompletedCountThisMonth,
+		TotalClaimsYear:         stats.TotalClaimsYear,
+		AvgAmountPerClaim:       stats.AvgAmountPerClaim,
 	})
 }
