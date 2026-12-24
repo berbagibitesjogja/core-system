@@ -50,6 +50,7 @@ func TestWarRoutes(t *testing.T) {
 		// Hero War
 		{"Claim Donation (Hero)", http.MethodPost, "/api/v1/donations/00000000-0000-0000-0000-000000009999/claim", heroToken},
 		{"Cancel Claim (Hero)", http.MethodPost, "/api/v1/donations/00000000-0000-0000-0000-000000009999/cancel-claim", heroToken},
+		{"Hero Self Check-In (Hero)", http.MethodPost, "/api/v1/donations/00000000-0000-0000-0000-000000009999/check-in", heroToken},
 		{"List Reservations (Hero)", http.MethodGet, "/api/v1/heroes/me/reservations", heroToken},
 
 		// Staff War

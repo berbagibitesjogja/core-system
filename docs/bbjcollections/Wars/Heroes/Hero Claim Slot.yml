@@ -67,6 +67,7 @@ examples:
               "id": "06fa6c0b-c150-4954-b06f-bebc8f7d25bf",
               "donation_id": "00000000-0000-0000-0000-000000002002",
               "hero_id": "00000000-0000-0000-0000-000000000101",
+              "claim_code": "CLM-3F9A",
               "status": "registered",
               "cancelled_late": false,
               "cancelled_at": null,

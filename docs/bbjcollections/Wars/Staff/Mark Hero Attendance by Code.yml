@@ -1,0 +1,74 @@
+info:
+  name: Mark Hero Attendance by Code
+  type: http
+  seq: 11
+
+http:
+  method: POST
+  url: "{{base_url}}/donations/:id/attendances/check-in-code"
+  params:
+    - name: id
+      value: 00000000-0000-0000-0000-000000002005
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "claim_code": "84C5",
+        "notes": "Checked in via voucher code"
+      }
+      // {
+      //   "claim_code": string (e.g. "84C5" or "CLM-84C5")
+      //   "notes"?: string
+      // }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: "200"
+    request:
+      url: "{{base_url}}/donations/:id/attendances/check-in-code"
+      method: POST
+      params:
+        - name: id
+          value: 00000000-0000-0000-0000-000000002005
+          type: path
+      body:
+        type: json
+        data: |-
+          {
+            "claim_code": "84c5",
+            "notes": "Checked in via voucher code"
+          }
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: content-type
+          value: application/json; charset=utf-8
+      body:
+        type: json
+        data: |-
+          {
+            "status": "success",
+            "message": "Attendance marked successfully",
+            "data": {
+              "id": "ee784830-0b74-488a-b59d-34628d5970ae",
+              "donation_id": "00000000-0000-0000-0000-000000002005",
+              "hero_id": "00000000-0000-0000-0000-000000000101",
+              "claim_code": "CLM-84C5",
+              "status": "attended",
+              "cancelled_late": false,
+              "cancelled_at": null,
+              "attended_at": "2026-12-24T10:32:43.200091+07:00",
+              "marked_by": "00000000-0000-0000-0000-000000000001",
+              "notes": "Checked in via voucher code",
+              "created_at": "2026-12-24T10:32:19.067673+07:00",
+              "updated_at": "2026-12-24T10:32:43.200091+07:00"
+            }
+          }

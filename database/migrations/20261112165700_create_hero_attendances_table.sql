@@ -5,6 +5,7 @@ CREATE TABLE hero_attendances (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     donation_id UUID NOT NULL REFERENCES donations(id) ON DELETE RESTRICT,
     hero_id UUID NOT NULL REFERENCES heroes(user_id) ON DELETE RESTRICT,
+    claim_code VARCHAR(16) NOT NULL DEFAULT ('CLM-' || upper(substr(md5(gen_random_uuid()::text), 1, 4))),
     status attendance_status NOT NULL DEFAULT 'registered',
     cancelled_late BOOLEAN NOT NULL DEFAULT FALSE,
     cancelled_at TIMESTAMPTZ,
@@ -21,6 +22,7 @@ CREATE TABLE hero_attendances (
 );
 
 CREATE UNIQUE INDEX uk_active_hero_claim ON hero_attendances (donation_id, hero_id) WHERE cancelled_at IS NULL;
+CREATE UNIQUE INDEX uk_hero_attendance_claim_code ON hero_attendances (donation_id, claim_code);
 CREATE INDEX idx_hero_attendances_hero ON hero_attendances (hero_id);
 CREATE INDEX idx_hero_attendances_donation_status ON hero_attendances (donation_id, status);
 

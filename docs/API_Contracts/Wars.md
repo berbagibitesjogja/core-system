@@ -67,6 +67,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | `POST` | `/api/v1/donations/:id/claim` | Bearer JWT | Hero (`is_hero = true`) | Reserve a food package slot on an `open` donation (evaluates bans, target eligibility, and remaining quota). |
 | `POST` | `/api/v1/donations/:id/cancel-claim` | Bearer JWT | Hero (`is_hero = true`) | Cancel the hero's active reservation before `event_at` (enforces grace period, anti-churn, and late penalty). |
+| `POST` | `/api/v1/donations/:id/check-in` | Bearer JWT | Hero (`is_hero = true`) | Hero QR self check-in using the donation's `qr_token` within the event check-in window. |
 | `GET` | `/api/v1/heroes/me/reservations` | Bearer JWT | Hero (`is_hero = true`) | Retrieve paginated reservation history for the calling hero with optional `?status=` filter. |
 | `POST` | `/api/v1/donations/:id/war-slots` | Bearer JWT | Operational (`division_id = 3`) or `super` | Batch upsert division volunteer shift slots and quotas for a `draft` or `open` donation. |
 | `GET` | `/api/v1/donations/:id/war-slots` | Bearer JWT | Staff (`is_staff = true`) | List all active war slots and enrolled volunteers for a donation. |
@@ -109,6 +110,7 @@ Atomically reserves a food package spot for the authenticated Hero.
     "id": "2672bb18-9c16-4fcd-8fe3-cc70a781d2e3",
     "donation_id": "00000000-0000-0000-0000-000000002002",
     "hero_id": "00000000-0000-0000-0000-000000000101",
+    "claim_code": "CLM-84C5",
     "status": "registered",
     "cancelled_late": false,
     "cancelled_at": null,
@@ -201,6 +203,7 @@ Retrieves a paginated list of reservation records belonging to the calling Hero,
       "id": "2672bb18-9c16-4fcd-8fe3-cc70a781d2e3",
       "donation_id": "00000000-0000-0000-0000-000000002002",
       "hero_id": "00000000-0000-0000-0000-000000000101",
+      "claim_code": "CLM-84C5",
       "status": "registered",
       "cancelled_late": false,
       "cancelled_at": null,
@@ -228,6 +231,60 @@ Retrieves a paginated list of reservation records belonging to the calling Hero,
 ##### Error Responses
 * `400 Bad Request` (`VAL_001`): Invalid `?status=` filter (must be one of `registered`, `attended`, `absent`, `cancelled`).
 * `403 Forbidden`: Caller is not a Hero.
+
+---
+
+### 3.3b Hero QR Self Check-In
+
+Marks the calling Hero's active reservation as `attended` after scanning the on-site QR code containing the donation's `qr_token`.
+- **QR Toggle & Token Guard:** Requires `donations.enable_qr_checkin = true` (`400 QR_CHECKIN_DISABLED`) and constant-time match against `donations.qr_token` (`400 INVALID_QR_TOKEN`).
+- **Window Guard:** Allowed between `event_at - WAR_HERO_ATTENDANCE_WINDOW_BEFORE` and `event_at + DONATION_AUTO_COMPLETE_AFTER` (`400 ATTENDANCE_WINDOW_NOT_OPEN`).
+- **Idempotency:** Repeat scans on an already `attended` reservation return `200 OK` (`"Already checked in"`).
+
+* **Method:** `POST`
+* **Path:** `/api/v1/donations/:id/check-in`
+* **Authentication:** Required (`Bearer <JWT>`)
+* **Role Permissions:** Authenticated Hero (`claims.IsHero == true`).
+
+#### Request Body
+```json
+{
+  "qr_token": "qr_seed_token_2005"
+}
+```
+
+#### Responses
+
+##### `200 OK`
+```json
+{
+  "status": "success",
+  "message": "Checked in successfully",
+  "data": {
+    "id": "ee784830-0b74-488a-b59d-34628d5970ae",
+    "donation_id": "00000000-0000-0000-0000-000000002005",
+    "hero_id": "00000000-0000-0000-0000-000000000101",
+    "claim_code": "CLM-84C5",
+    "status": "attended",
+    "cancelled_late": false,
+    "cancelled_at": null,
+    "attended_at": "2026-12-24T10:32:19.117758+07:00",
+    "marked_by": null,
+    "notes": null,
+    "created_at": "2026-12-24T10:32:19.067673+07:00",
+    "updated_at": "2026-12-24T10:32:19.117758+07:00"
+  }
+}
+```
+
+##### Error Responses
+* `400 Bad Request` (`VAL_001`): Missing or malformed `qr_token`.
+* `400 Bad Request` (`QR_CHECKIN_DISABLED`): QR self check-in is disabled for this donation.
+* `400 Bad Request` (`INVALID_QR_TOKEN`): Provided `qr_token` does not match the donation.
+* `400 Bad Request` (`ATTENDANCE_WINDOW_NOT_OPEN`): Outside allowed check-in window.
+* `400 Bad Request` (`VAL_002`): Draft/cancelled donation or hero already marked `absent`.
+* `403 Forbidden`: Caller is not a Hero.
+* `404 Not Found` (`NOT_FOUND`): Donation or active reservation not found.
 
 ---
 

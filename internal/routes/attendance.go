@@ -10,6 +10,7 @@ func AttendanceRoutes(mux *http.ServeMux, routerCfg RouterConfig, mw RouteMiddle
 	attendanceHandler := handler.NewAttendanceHandler(routerCfg.Pool, routerCfg.Config)
 
 	mux.Handle("GET /api/v1/donations/{id}/attendances", mw.OperationalOnly(http.HandlerFunc(attendanceHandler.ListHeroAttendancesHandler)))
+	mux.Handle("POST /api/v1/donations/{id}/attendances/check-in-code", mw.OperationalOnly(http.HandlerFunc(attendanceHandler.MarkHeroAttendanceByCodeHandler)))
 	mux.Handle("POST /api/v1/donations/{id}/attendances/{attendance_id}", mw.OperationalOnly(http.HandlerFunc(attendanceHandler.MarkHeroAttendanceHandler)))
 	mux.Handle("GET /api/v1/donations/{id}/war-slots/{slot_id}/attendances", mw.CoreOnly(http.HandlerFunc(attendanceHandler.ListStaffAttendancesHandler)))
 	mux.Handle("POST /api/v1/donations/{id}/war-slots/{slot_id}/attendances/{staff_attendance_id}", mw.CoreOnly(http.HandlerFunc(attendanceHandler.MarkStaffAttendanceHandler)))

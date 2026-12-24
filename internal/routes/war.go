@@ -11,6 +11,7 @@ func HeroWarRoutes(mux *http.ServeMux, routerCfg RouterConfig, mw RouteMiddlewar
 
 	mux.Handle("POST /api/v1/donations/{id}/claim", mw.HeroOnly(http.HandlerFunc(heroWarHandler.ClaimDonationHandler)))
 	mux.Handle("POST /api/v1/donations/{id}/cancel-claim", mw.HeroOnly(http.HandlerFunc(heroWarHandler.CancelClaimHandler)))
+	mux.Handle("POST /api/v1/donations/{id}/check-in", mw.HeroOnly(http.HandlerFunc(heroWarHandler.HeroSelfCheckInHandler)))
 	mux.Handle("GET /api/v1/heroes/me/reservations", mw.HeroOnly(http.HandlerFunc(heroWarHandler.ListReservationsHandler)))
 }
 

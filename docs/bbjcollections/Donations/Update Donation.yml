@@ -44,6 +44,7 @@ http:
       //   "documentation_url"?: max 1000
       //   "hide_from_public"?: boolean
       //   "hide_sponsor"?: boolean
+      //   "enable_qr_checkin"?: boolean
       //   "foods"?: [
       //     {
       //       "food_item_id": int > 0

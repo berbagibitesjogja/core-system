@@ -133,11 +133,13 @@ INSERT INTO donations (
     hide_from_public,
     hide_sponsor,
     program,
-    documentation_url
+    documentation_url,
+    enable_qr_checkin,
+    qr_token
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16
 )
-RETURNING id, sponsor_id, created_by, event_at, quota, hero_quota, remain, address, maps, message, status, program, documentation_url, hide_from_public, hide_sponsor, created_at, updated_at, deleted_at
+RETURNING id, sponsor_id, created_by, event_at, quota, hero_quota, remain, address, maps, message, status, program, documentation_url, hide_from_public, hide_sponsor, enable_qr_checkin, qr_token, created_at, updated_at, deleted_at
 `
 
 type CreateDonationParams struct {
@@ -155,6 +157,8 @@ type CreateDonationParams struct {
 	HideSponsor      bool
 	Program          DonationProgram
 	DocumentationUrl pgtype.Text
+	EnableQrCheckin  bool
+	QrToken          pgtype.Text
 }
 
 func (q *Queries) CreateDonation(ctx context.Context, arg CreateDonationParams) (Donation, error) {
@@ -173,6 +177,8 @@ func (q *Queries) CreateDonation(ctx context.Context, arg CreateDonationParams) 
 		arg.HideSponsor,
 		arg.Program,
 		arg.DocumentationUrl,
+		arg.EnableQrCheckin,
+		arg.QrToken,
 	)
 	var i Donation
 	err := row.Scan(
@@ -191,6 +197,8 @@ func (q *Queries) CreateDonation(ctx context.Context, arg CreateDonationParams) 
 		&i.DocumentationUrl,
 		&i.HideFromPublic,
 		&i.HideSponsor,
+		&i.EnableQrCheckin,
+		&i.QrToken,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
@@ -213,7 +221,7 @@ func (q *Queries) DonationExists(ctx context.Context, id uuid.UUID) (bool, error
 }
 
 const getDonationByIDForUpdate = `-- name: GetDonationByIDForUpdate :one
-SELECT id, sponsor_id, created_by, event_at, quota, hero_quota, remain, address, maps, message, status, program, documentation_url, hide_from_public, hide_sponsor, created_at, updated_at, deleted_at
+SELECT id, sponsor_id, created_by, event_at, quota, hero_quota, remain, address, maps, message, status, program, documentation_url, hide_from_public, hide_sponsor, enable_qr_checkin, qr_token, created_at, updated_at, deleted_at
 FROM donations
 WHERE id = $1 AND deleted_at IS NULL
 LIMIT 1
@@ -239,6 +247,8 @@ func (q *Queries) GetDonationByIDForUpdate(ctx context.Context, id uuid.UUID) (D
 		&i.DocumentationUrl,
 		&i.HideFromPublic,
 		&i.HideSponsor,
+		&i.EnableQrCheckin,
+		&i.QrToken,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
@@ -249,7 +259,7 @@ func (q *Queries) GetDonationByIDForUpdate(ctx context.Context, id uuid.UUID) (D
 const getDonationDetailsByID = `-- name: GetDonationDetailsByID :one
 SELECT
     d.id, d.sponsor_id, d.created_by, d.event_at, d.quota, d.hero_quota, d.remain,
-    d.address, d.maps, d.message, d.status, d.program, d.documentation_url, d.hide_from_public, d.hide_sponsor,
+    d.address, d.maps, d.message, d.status, d.program, d.documentation_url, d.hide_from_public, d.hide_sponsor, d.enable_qr_checkin, d.qr_token,
     d.created_at, d.updated_at, d.deleted_at,
     s.name AS sponsor_name,
     s.logo AS sponsor_logo,
@@ -283,6 +293,8 @@ type GetDonationDetailsByIDRow struct {
 	DocumentationUrl     pgtype.Text
 	HideFromPublic       bool
 	HideSponsor          bool
+	EnableQrCheckin      bool
+	QrToken              pgtype.Text
 	CreatedAt            time.Time
 	UpdatedAt            time.Time
 	DeletedAt            pgtype.Timestamptz
@@ -316,6 +328,8 @@ func (q *Queries) GetDonationDetailsByID(ctx context.Context, id uuid.UUID) (Get
 		&i.DocumentationUrl,
 		&i.HideFromPublic,
 		&i.HideSponsor,
+		&i.EnableQrCheckin,
+		&i.QrToken,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
@@ -593,7 +607,7 @@ func (q *Queries) ListDonationsPublicPast(ctx context.Context, arg ListDonations
 const listDonationsStaff = `-- name: ListDonationsStaff :many
 SELECT
     d.id, d.sponsor_id, d.created_by, d.event_at, d.quota, d.hero_quota, d.remain,
-    d.address, d.maps, d.message, d.status, d.program, d.documentation_url, d.hide_from_public, d.hide_sponsor,
+    d.address, d.maps, d.message, d.status, d.program, d.documentation_url, d.hide_from_public, d.hide_sponsor, d.enable_qr_checkin, d.qr_token,
     d.created_at, d.updated_at, d.deleted_at,
     s.name AS sponsor_name,
     s.logo AS sponsor_logo,
@@ -641,6 +655,8 @@ type ListDonationsStaffRow struct {
 	DocumentationUrl     pgtype.Text
 	HideFromPublic       bool
 	HideSponsor          bool
+	EnableQrCheckin      bool
+	QrToken              pgtype.Text
 	CreatedAt            time.Time
 	UpdatedAt            time.Time
 	DeletedAt            pgtype.Timestamptz
@@ -687,6 +703,8 @@ func (q *Queries) ListDonationsStaff(ctx context.Context, arg ListDonationsStaff
 			&i.DocumentationUrl,
 			&i.HideFromPublic,
 			&i.HideSponsor,
+			&i.EnableQrCheckin,
+			&i.QrToken,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.DeletedAt,
@@ -758,9 +776,10 @@ SET
     hide_sponsor = $12,
     program = $13,
     documentation_url = $14,
+    enable_qr_checkin = $15,
     updated_at = NOW()
 WHERE id = $1 AND deleted_at IS NULL
-RETURNING id, sponsor_id, created_by, event_at, quota, hero_quota, remain, address, maps, message, status, program, documentation_url, hide_from_public, hide_sponsor, created_at, updated_at, deleted_at
+RETURNING id, sponsor_id, created_by, event_at, quota, hero_quota, remain, address, maps, message, status, program, documentation_url, hide_from_public, hide_sponsor, enable_qr_checkin, qr_token, created_at, updated_at, deleted_at
 `
 
 type UpdateDonationParams struct {
@@ -778,6 +797,7 @@ type UpdateDonationParams struct {
 	HideSponsor      bool
 	Program          DonationProgram
 	DocumentationUrl pgtype.Text
+	EnableQrCheckin  bool
 }
 
 func (q *Queries) UpdateDonation(ctx context.Context, arg UpdateDonationParams) (Donation, error) {
@@ -796,6 +816,7 @@ func (q *Queries) UpdateDonation(ctx context.Context, arg UpdateDonationParams) 
 		arg.HideSponsor,
 		arg.Program,
 		arg.DocumentationUrl,
+		arg.EnableQrCheckin,
 	)
 	var i Donation
 	err := row.Scan(
@@ -814,6 +835,8 @@ func (q *Queries) UpdateDonation(ctx context.Context, arg UpdateDonationParams) 
 		&i.DocumentationUrl,
 		&i.HideFromPublic,
 		&i.HideSponsor,
+		&i.EnableQrCheckin,
+		&i.QrToken,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
@@ -835,9 +858,30 @@ type UpdateDonationStatusParams struct {
 	Status DonationStatus
 }
 
-func (q *Queries) UpdateDonationStatus(ctx context.Context, arg UpdateDonationStatusParams) (Donation, error) {
+type UpdateDonationStatusRow struct {
+	ID               uuid.UUID
+	SponsorID        uuid.UUID
+	CreatedBy        pgtype.UUID
+	EventAt          time.Time
+	Quota            int32
+	HeroQuota        int32
+	Remain           int32
+	Address          pgtype.Text
+	Maps             pgtype.Text
+	Message          pgtype.Text
+	Status           DonationStatus
+	Program          DonationProgram
+	DocumentationUrl pgtype.Text
+	HideFromPublic   bool
+	HideSponsor      bool
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	DeletedAt        pgtype.Timestamptz
+}
+
+func (q *Queries) UpdateDonationStatus(ctx context.Context, arg UpdateDonationStatusParams) (UpdateDonationStatusRow, error) {
 	row := q.db.QueryRow(ctx, updateDonationStatus, arg.ID, arg.Status)
-	var i Donation
+	var i UpdateDonationStatusRow
 	err := row.Scan(
 		&i.ID,
 		&i.SponsorID,

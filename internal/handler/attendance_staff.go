@@ -137,13 +137,15 @@ func createManualBanRowToResponse(b dbgen.CreateManualBanRow) UserBanResponse {
 }
 
 type HeroAttendanceItem struct {
-	ID            uuid.UUID  `json:"id"`
-	DonationID    uuid.UUID  `json:"donation_id"`
-	HeroID        uuid.UUID  `json:"hero_id"`
-	HeroName      string     `json:"hero_name"`
-	HeroEmail     string     `json:"hero_email"`
-	HeroPhone     *string    `json:"hero_phone"`
-	Status        string     `json:"status"`
+	ID                      uuid.UUID  `json:"id"`
+	DonationID              uuid.UUID  `json:"donation_id"`
+	HeroID                  uuid.UUID  `json:"hero_id"`
+	ClaimCode               string     `json:"claim_code"`
+	HeroName                string     `json:"hero_name"`
+	HeroEmail               string     `json:"hero_email"`
+	HeroPhone               *string    `json:"hero_phone"`
+	BeneficiaryCategoryName *string    `json:"beneficiary_category_name"`
+	Status                  string     `json:"status"`
 	CancelledLate bool       `json:"cancelled_late"`
 	CancelledAt   *time.Time `json:"cancelled_at"`
 	AttendedAt    *time.Time `json:"attended_at"`

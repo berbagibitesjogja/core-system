@@ -32,6 +32,7 @@ type CreateDonationRequest struct {
 	DocumentationURL       *string         `json:"documentation_url,omitempty"`
 	HideFromPublic         *bool           `json:"hide_from_public,omitempty"`
 	HideSponsor            *bool           `json:"hide_sponsor,omitempty"`
+	EnableQrCheckin        *bool           `json:"enable_qr_checkin,omitempty"`
 	Foods                  []FoodItemInput `json:"foods"`
 	BeneficiaryCategoryIDs []string        `json:"beneficiary_category_ids"`
 }
@@ -48,6 +49,7 @@ type UpdateDonationRequest struct {
 	DocumentationURL       *string         `json:"documentation_url,omitempty"`
 	HideFromPublic         *bool           `json:"hide_from_public,omitempty"`
 	HideSponsor            *bool           `json:"hide_sponsor,omitempty"`
+	EnableQrCheckin        *bool           `json:"enable_qr_checkin,omitempty"`
 	Foods                  []FoodItemInput `json:"foods,omitempty"`
 	BeneficiaryCategoryIDs []string        `json:"beneficiary_category_ids,omitempty"`
 }
@@ -103,8 +105,10 @@ type DonationStaffResponse struct {
 	Program          string               `json:"program"`
 	DocumentationURL *string              `json:"documentation_url,omitempty"`
 	HideFromPublic   bool                 `json:"hide_from_public"`
-	HideSponsor    bool                 `json:"hide_sponsor"`
-	CreatedAt      string               `json:"created_at"`
+	HideSponsor      bool                 `json:"hide_sponsor"`
+	EnableQrCheckin  bool                 `json:"enable_qr_checkin"`
+	QrToken          *string              `json:"qr_token,omitempty"`
+	CreatedAt        string               `json:"created_at"`
 	UpdatedAt      string               `json:"updated_at"`
 	Sponsor        StaffSponsorResponse `json:"sponsor"`
 	CreatedBy      *CreatedByResponse   `json:"created_by,omitempty"`
@@ -482,8 +486,10 @@ func buildDonationStaffResponse(details dbgen.GetDonationDetailsByIDRow, foods [
 		Program:          string(details.Program),
 		DocumentationURL: textPtr(details.DocumentationUrl),
 		HideFromPublic:   details.HideFromPublic,
-		HideSponsor:    details.HideSponsor,
-		CreatedAt:      details.CreatedAt.Format(time.RFC3339),
+		HideSponsor:      details.HideSponsor,
+		EnableQrCheckin:  details.EnableQrCheckin,
+		QrToken:          textPtr(details.QrToken),
+		CreatedAt:        details.CreatedAt.Format(time.RFC3339),
 		UpdatedAt:      details.UpdatedAt.Format(time.RFC3339),
 		Sponsor:        BuildStaffSponsorResponse(details.SponsorID, details.SponsorName, details.SponsorLogo, details.SponsorHidden, details.SponsorHideDonations, details.SponsorDeletedAt.Valid, details.SponsorEmail, details.SponsorPhone, details.SponsorAddress),
 		CreatedBy:      createdByResp,

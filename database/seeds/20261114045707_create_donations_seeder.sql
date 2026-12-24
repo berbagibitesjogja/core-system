@@ -13,7 +13,8 @@ INSERT INTO donations (
     message,
     status,
     hide_from_public,
-    hide_sponsor
+    hide_sponsor,
+    qr_token
 ) VALUES
     -- 2001: Draft donation (ready for editing, war-slot configuration, and publishing)
     (
@@ -29,7 +30,8 @@ INSERT INTO donations (
         'Distribusi makan siang gratis (draft persiapan)',
         'draft',
         TRUE,
-        FALSE
+        FALSE,
+        'qr_seed_token_2001'
     ),
     -- 2002: Open general donation (> 24h away, public, untargeted)
     (
@@ -45,7 +47,8 @@ INSERT INTO donations (
         'Makan malam hangat terbuka untuk semua Hero',
         'open',
         FALSE,
-        FALSE
+        FALSE,
+        'qr_seed_token_2002'
     ),
     -- 2003: Open targeted donation (UGM only -> hero.ugm eligible, others rejected)
     (
@@ -61,7 +64,8 @@ INSERT INTO donations (
         'Berbagi makanan khusus mahasiswa UGM',
         'open',
         FALSE,
-        FALSE
+        FALSE,
+        'qr_seed_token_2003'
     ),
     -- 2004: Open inside 12h late-cancellation window (targeted UNY + KIPK for mismatch testing)
     (
@@ -77,7 +81,8 @@ INSERT INTO donations (
         'Paket makan sore khusus penerima UNY & KIPK',
         'open',
         FALSE,
-        FALSE
+        FALSE,
+        'qr_seed_token_2004'
     ),
     -- 2005: Open inside active check-in window (event_at - 1h .. event_at + 4h)
     (
@@ -93,7 +98,8 @@ INSERT INTO donations (
         'Aksi berbagi cepat — window check-in aktif',
         'open',
         FALSE,
-        FALSE
+        FALSE,
+        'qr_seed_token_2005'
     ),
     -- 2006: Open donation with zero remaining hero slots (triggers 409 WAR_001)
     (
@@ -109,7 +115,8 @@ INSERT INTO donations (
         'Kuota hero sudah penuh untuk pengujian konflik kuota',
         'open',
         FALSE,
-        FALSE
+        FALSE,
+        'qr_seed_token_2006'
     ),
     -- 2007: Closed past donation (suitable for attendance marking tests)
     (
@@ -125,7 +132,8 @@ INSERT INTO donations (
         'Distribusi malam hari telah ditutup',
         'closed',
         FALSE,
-        FALSE
+        FALSE,
+        'qr_seed_token_2007'
     ),
     -- 2008: Completed donation (history & ban burn-off baseline)
     (
@@ -141,7 +149,8 @@ INSERT INTO donations (
         'Distribusi selesai sukses dan terarsip',
         'completed',
         FALSE,
-        FALSE
+        FALSE,
+        'qr_seed_token_2008'
     ),
     -- 2009: Cancelled donation with hidden sponsor
     (
@@ -157,7 +166,8 @@ INSERT INTO donations (
         'Dibatalkan oleh sponsor karena perubahan jadwal',
         'cancelled',
         TRUE,
-        TRUE
+        TRUE,
+        'qr_seed_token_2009'
     );
 
 -- +goose Down

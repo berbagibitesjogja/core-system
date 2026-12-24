@@ -101,10 +101,10 @@ SELECT EXISTS(
 
 -- name: CreateHeroAttendance :one
 INSERT INTO hero_attendances (
-    donation_id, hero_id, status
+    donation_id, hero_id, claim_code, status
 ) VALUES (
-    $1, $2, 'registered'
-) RETURNING id, donation_id, hero_id, status, cancelled_late, cancelled_at, attended_at, marked_by, notes, created_at, updated_at;
+    $1, $2, $3, 'registered'
+) RETURNING id, donation_id, hero_id, claim_code, status, cancelled_late, cancelled_at, attended_at, marked_by, notes, created_at, updated_at;
 
 -- name: CancelHeroAttendance :one
 UPDATE hero_attendances
@@ -113,7 +113,7 @@ SET status = 'cancelled',
     cancelled_late = $2,
     updated_at = NOW()
 WHERE id = $1 AND cancelled_at IS NULL
-RETURNING id, donation_id, hero_id, status, cancelled_late, cancelled_at, attended_at, marked_by, notes, created_at, updated_at;
+RETURNING id, donation_id, hero_id, claim_code, status, cancelled_late, cancelled_at, attended_at, marked_by, notes, created_at, updated_at;
 
 -- name: DecrementDonationRemain :one
 UPDATE donations
@@ -149,7 +149,7 @@ WHERE ha.hero_id = sqlc.arg('hero_id')
   AND (sqlc.narg('status')::attendance_status IS NULL OR ha.status = sqlc.narg('status')::attendance_status);
 
 -- name: ListHeroReservations :many
-SELECT ha.id, ha.donation_id, ha.hero_id, ha.status, ha.cancelled_late,
+SELECT ha.id, ha.donation_id, ha.hero_id, ha.claim_code, ha.status, ha.cancelled_late,
        ha.cancelled_at, ha.attended_at, ha.notes, ha.created_at, ha.updated_at,
        d.event_at, d.address, d.maps, d.message, d.status AS donation_status,
        s.name AS sponsor_name
@@ -167,7 +167,7 @@ LIMIT sqlc.arg('limit') OFFSET sqlc.arg('offset');
 -- ============================================================================
 
 -- name: GetDonationForShare :one
-SELECT status, event_at
+SELECT status, event_at, enable_qr_checkin, qr_token
 FROM donations
 WHERE id = $1 AND deleted_at IS NULL
 LIMIT 1
@@ -325,6 +325,14 @@ SET status = 'cancelled',
 WHERE id = $1 AND cancelled_at IS NULL
 RETURNING id, war_slot_id, staff_id, status, cancelled_late, cancelled_at, attended_at, marked_by, checkin_source, notes, created_at, updated_at;
 
+-- name: HeroSelfCheckIn :one
+UPDATE hero_attendances
+SET status = 'attended',
+    attended_at = NOW(),
+    updated_at = NOW()
+WHERE id = $1 AND status = 'registered' AND cancelled_at IS NULL
+RETURNING id, donation_id, hero_id, claim_code, status, cancelled_late, cancelled_at, attended_at, marked_by, notes, created_at, updated_at;
+
 -- name: StaffSelfCheckIn :one
 UPDATE staff_attendances
 SET status = 'attended',
@@ -350,12 +358,20 @@ WHERE ha.donation_id = sqlc.arg('donation_id')
   );
 
 -- name: ListHeroAttendancesByDonation :many
-SELECT ha.id, ha.donation_id, ha.hero_id, ha.status, ha.cancelled_late,
+SELECT ha.id, ha.donation_id, ha.hero_id, ha.claim_code, ha.status, ha.cancelled_late,
        ha.cancelled_at, ha.attended_at, ha.marked_by, ha.notes, ha.created_at, ha.updated_at,
-       u.name AS hero_name, u.email AS hero_email, u.phone_number AS hero_phone
+       u.name AS hero_name, u.email AS hero_email, u.phone_number AS hero_phone,
+       COALESCE(bc.name, '')::text AS beneficiary_category_name
 FROM hero_attendances ha
 JOIN donations d ON d.id = ha.donation_id
 JOIN users u ON u.id = ha.hero_id
+LEFT JOIN LATERAL (
+    SELECT cat.name
+    FROM hero_categories hc
+    JOIN beneficiary_categories cat ON cat.id = hc.beneficiary_category_id
+    WHERE hc.hero_id = ha.hero_id
+    LIMIT 1
+) bc ON TRUE
 WHERE ha.donation_id = sqlc.arg('donation_id')
   AND (
       (NOT sqlc.arg('unmarked_only')::boolean AND (sqlc.narg('status')::attendance_status IS NULL OR ha.status = sqlc.narg('status')::attendance_status))
@@ -369,6 +385,13 @@ LIMIT sqlc.arg('limit') OFFSET sqlc.arg('offset');
 SELECT hero_id, status
 FROM hero_attendances
 WHERE id = $1 AND donation_id = $2
+LIMIT 1
+FOR UPDATE;
+
+-- name: GetHeroAttendanceByClaimCodeForUpdate :one
+SELECT id, hero_id, status, cancelled_at
+FROM hero_attendances
+WHERE donation_id = $1 AND claim_code = $2
 LIMIT 1
 FOR UPDATE;
 
@@ -423,7 +446,7 @@ SET status = $2::attendance_status,
     notes = $4,
     updated_at = NOW()
 WHERE id = $1 AND status != 'cancelled'
-RETURNING id, donation_id, hero_id, status, cancelled_late, cancelled_at, attended_at, marked_by, notes, created_at, updated_at;
+RETURNING id, donation_id, hero_id, claim_code, status, cancelled_late, cancelled_at, attended_at, marked_by, notes, created_at, updated_at;
 
 -- name: MarkStaffAttendance :one
 UPDATE staff_attendances

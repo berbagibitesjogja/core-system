@@ -10,7 +10,7 @@ http:
     type: json
     data: |-
       {
-        "sponsor_id": "fff55e2d-65d2-489e-8c86-e9dab775d277",
+        "sponsor_id": "00000000-0000-0000-0000-000000001004",
         "event_at": "2026-12-20T10:00:00Z",
         "quota": 50,
         "hero_quota": 25,
@@ -43,6 +43,7 @@ http:
       //   "documentation_url"?: max 1000
       //   "hide_from_public"?: boolean
       //   "hide_sponsor"?: boolean
+      //   "enable_qr_checkin"?: boolean (default true)
       //   "foods": [
       //     {
       //       "food_item_id": int > 0

@@ -2,6 +2,8 @@ package handler
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -150,6 +152,11 @@ func (h *DonationHandler) CreateDonationHandler(w http.ResponseWriter, r *http.R
 		docURLParam = pgtype.Text{String: trimmed, Valid: true}
 	}
 
+	enableQrCheckin := true
+	if req.EnableQrCheckin != nil {
+		enableQrCheckin = *req.EnableQrCheckin
+	}
+
 	donation, err := txQueries.CreateDonation(r.Context(), dbgen.CreateDonationParams{
 		SponsorID:        sponsorUUID,
 		CreatedBy:        pgtype.UUID{Bytes: claims.UserID, Valid: true},
@@ -165,6 +172,8 @@ func (h *DonationHandler) CreateDonationHandler(w http.ResponseWriter, r *http.R
 		HideSponsor:      hideSponsor,
 		Program:          programParam,
 		DocumentationUrl: docURLParam,
+		EnableQrCheckin:  enableQrCheckin,
+		QrToken:          pgtype.Text{String: generateQRToken(), Valid: true},
 	})
 	if err != nil {
 		if response.HandleDBError(w, r, err) {
@@ -580,6 +589,11 @@ func (h *DonationHandler) UpdateDonationHandler(w http.ResponseWriter, r *http.R
 		}
 	}
 
+	finalEnableQrCheckin := current.EnableQrCheckin
+	if req.EnableQrCheckin != nil {
+		finalEnableQrCheckin = *req.EnableQrCheckin
+	}
+
 	_, err = txQueries.UpdateDonation(r.Context(), dbgen.UpdateDonationParams{
 		ID:               donationUUID,
 		SponsorID:        finalSponsorID,
@@ -595,6 +609,7 @@ func (h *DonationHandler) UpdateDonationHandler(w http.ResponseWriter, r *http.R
 		HideSponsor:      finalHideSponsor,
 		Program:          finalProgram,
 		DocumentationUrl: finalDocURL,
+		EnableQrCheckin:  finalEnableQrCheckin,
 	})
 	if err != nil {
 		response.InternalServerError(w, r, err, "Failed to update donation")
@@ -683,4 +698,12 @@ func (h *DonationHandler) DeleteDonationHandler(w http.ResponseWriter, r *http.R
 	response.Success(w, http.StatusOK, "Donation deleted successfully", map[string]string{
 		"id": row.ID.String(),
 	})
+}
+
+func generateQRToken() string {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return uuid.New().String()
+	}
+	return hex.EncodeToString(b)
 }

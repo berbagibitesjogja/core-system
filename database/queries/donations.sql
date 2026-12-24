@@ -13,14 +13,16 @@ INSERT INTO donations (
     hide_from_public,
     hide_sponsor,
     program,
-    documentation_url
+    documentation_url,
+    enable_qr_checkin,
+    qr_token
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16
 )
-RETURNING id, sponsor_id, created_by, event_at, quota, hero_quota, remain, address, maps, message, status, program, documentation_url, hide_from_public, hide_sponsor, created_at, updated_at, deleted_at;
+RETURNING id, sponsor_id, created_by, event_at, quota, hero_quota, remain, address, maps, message, status, program, documentation_url, hide_from_public, hide_sponsor, enable_qr_checkin, qr_token, created_at, updated_at, deleted_at;
 
 -- name: GetDonationByIDForUpdate :one
-SELECT id, sponsor_id, created_by, event_at, quota, hero_quota, remain, address, maps, message, status, program, documentation_url, hide_from_public, hide_sponsor, created_at, updated_at, deleted_at
+SELECT id, sponsor_id, created_by, event_at, quota, hero_quota, remain, address, maps, message, status, program, documentation_url, hide_from_public, hide_sponsor, enable_qr_checkin, qr_token, created_at, updated_at, deleted_at
 FROM donations
 WHERE id = $1 AND deleted_at IS NULL
 LIMIT 1
@@ -29,7 +31,7 @@ FOR UPDATE;
 -- name: GetDonationDetailsByID :one
 SELECT
     d.id, d.sponsor_id, d.created_by, d.event_at, d.quota, d.hero_quota, d.remain,
-    d.address, d.maps, d.message, d.status, d.program, d.documentation_url, d.hide_from_public, d.hide_sponsor,
+    d.address, d.maps, d.message, d.status, d.program, d.documentation_url, d.hide_from_public, d.hide_sponsor, d.enable_qr_checkin, d.qr_token,
     d.created_at, d.updated_at, d.deleted_at,
     s.name AS sponsor_name,
     s.logo AS sponsor_logo,
@@ -62,9 +64,10 @@ SET
     hide_sponsor = $12,
     program = $13,
     documentation_url = $14,
+    enable_qr_checkin = $15,
     updated_at = NOW()
 WHERE id = $1 AND deleted_at IS NULL
-RETURNING id, sponsor_id, created_by, event_at, quota, hero_quota, remain, address, maps, message, status, program, documentation_url, hide_from_public, hide_sponsor, created_at, updated_at, deleted_at;
+RETURNING id, sponsor_id, created_by, event_at, quota, hero_quota, remain, address, maps, message, status, program, documentation_url, hide_from_public, hide_sponsor, enable_qr_checkin, qr_token, created_at, updated_at, deleted_at;
 
 -- name: UpdateDonationStatus :one
 UPDATE donations
@@ -85,7 +88,7 @@ RETURNING id, deleted_at;
 -- name: ListDonationsStaff :many
 SELECT
     d.id, d.sponsor_id, d.created_by, d.event_at, d.quota, d.hero_quota, d.remain,
-    d.address, d.maps, d.message, d.status, d.program, d.documentation_url, d.hide_from_public, d.hide_sponsor,
+    d.address, d.maps, d.message, d.status, d.program, d.documentation_url, d.hide_from_public, d.hide_sponsor, d.enable_qr_checkin, d.qr_token,
     d.created_at, d.updated_at, d.deleted_at,
     s.name AS sponsor_name,
     s.logo AS sponsor_logo,

@@ -485,6 +485,8 @@ type Donation struct {
 	DocumentationUrl pgtype.Text
 	HideFromPublic   bool
 	HideSponsor      bool
+	EnableQrCheckin  bool
+	QrToken          pgtype.Text
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
 	DeletedAt        pgtype.Timestamptz
@@ -535,6 +537,7 @@ type HeroAttendance struct {
 	ID            uuid.UUID
 	DonationID    uuid.UUID
 	HeroID        uuid.UUID
+	ClaimCode     string
 	Status        AttendanceStatus
 	CancelledLate bool
 	CancelledAt   pgtype.Timestamptz

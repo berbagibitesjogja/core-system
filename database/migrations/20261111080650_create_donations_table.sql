@@ -18,6 +18,8 @@ CREATE TABLE donations (
     documentation_url VARCHAR(1000),
     hide_from_public BOOLEAN NOT NULL DEFAULT TRUE,
     hide_sponsor BOOLEAN NOT NULL DEFAULT FALSE,
+    enable_qr_checkin BOOLEAN NOT NULL DEFAULT TRUE,
+    qr_token VARCHAR(64),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     deleted_at TIMESTAMPTZ DEFAULT NULL,
