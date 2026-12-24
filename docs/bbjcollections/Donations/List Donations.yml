@@ -22,6 +22,10 @@ http:
     - name: sponsor_id
       value: 00000000-0000-0000-0000-000000001002
       type: query
+    - name: program
+      value: ""
+      type: query
+      disabled: true
   auth: inherit
 
 settings:

@@ -42,6 +42,7 @@ func TestAttendanceRoutes(t *testing.T) {
 		token  string
 	}{
 		{"List Hero Attendances (Ops)", http.MethodGet, "/api/v1/donations/00000000-0000-0000-0000-000000009999/attendances", opStaffToken},
+		{"Mark Hero Attendance By Code (Ops)", http.MethodPost, "/api/v1/donations/00000000-0000-0000-0000-000000009999/attendances/check-in-code", opStaffToken},
 		{"Mark Hero Attendance (Ops)", http.MethodPost, "/api/v1/donations/00000000-0000-0000-0000-000000009999/attendances/00000000-0000-0000-0000-000000009999", opStaffToken},
 		{"List Staff Attendances (Core)", http.MethodGet, "/api/v1/donations/00000000-0000-0000-0000-000000009999/war-slots/1/attendances", coreStaffToken},
 		{"Mark Staff Attendance (Core)", http.MethodPost, "/api/v1/donations/00000000-0000-0000-0000-000000009999/war-slots/1/attendances/00000000-0000-0000-0000-000000009999", coreStaffToken},

@@ -60,6 +60,16 @@ func (h *DonationHandler) ListDonationsHandler(w http.ResponseWriter, r *http.Re
 		sponsorIDParam = pgtype.UUID{Bytes: parsedUUID, Valid: true}
 	}
 
+	var programParam dbgen.NullDonationProgram
+	if prog := strings.TrimSpace(query.Get("program")); prog != "" {
+		p, ok := validDonationPrograms[prog]
+		if !ok {
+			response.BadRequest(w, r, "VAL_001", "Invalid program filter. Must be one of: Food Rescue, CSR", nil)
+			return
+		}
+		programParam = dbgen.NullDonationProgram{DonationProgram: p, Valid: true}
+	}
+
 	if isStaff {
 
 		var statusParam dbgen.NullDonationStatus
@@ -90,6 +100,7 @@ func (h *DonationHandler) ListDonationsHandler(w http.ResponseWriter, r *http.Re
 			Status:    statusParam,
 			Search:    searchParam,
 			SponsorID: sponsorIDParam,
+			Program:   programParam,
 		})
 		if err != nil {
 			response.InternalServerError(w, r, err, "Failed to count donations")
@@ -103,6 +114,7 @@ func (h *DonationHandler) ListDonationsHandler(w http.ResponseWriter, r *http.Re
 			Status:    statusParam,
 			Search:    searchParam,
 			SponsorID: sponsorIDParam,
+			Program:   programParam,
 		})
 		if err != nil {
 			response.InternalServerError(w, r, err, "Failed to list donations")
@@ -129,6 +141,8 @@ func (h *DonationHandler) ListDonationsHandler(w http.ResponseWriter, r *http.Re
 					Name:       f.FoodName,
 					Quantity:   NumericToFloat64(f.Quantity),
 					Unit:       string(f.Unit),
+					IsSpoiled:  f.IsSpoiled,
+					Notes:      textPtr(f.Notes),
 				})
 			}
 
@@ -181,10 +195,14 @@ func (h *DonationHandler) ListDonationsHandler(w http.ResponseWriter, r *http.Re
 				Address:        textPtr(d.Address),
 				Maps:           textPtr(d.Maps),
 				Message:        textPtr(d.Message),
-				Status:         string(d.Status),
-				HideFromPublic: d.HideFromPublic,
-				HideSponsor:    d.HideSponsor,
-				CreatedAt:      d.CreatedAt.Format(time.RFC3339),
+				Status:           string(d.Status),
+				Program:          string(d.Program),
+				DocumentationURL: textPtr(d.DocumentationUrl),
+				HideFromPublic:   d.HideFromPublic,
+				HideSponsor:      d.HideSponsor,
+				EnableQrCheckin:  d.EnableQrCheckin,
+				QrToken:          textPtr(d.QrToken),
+				CreatedAt:        d.CreatedAt.Format(time.RFC3339),
 				UpdatedAt:      d.UpdatedAt.Format(time.RFC3339),
 				Sponsor:        BuildStaffSponsorResponse(d.SponsorID, d.SponsorName, d.SponsorLogo, d.SponsorHidden, d.SponsorHideDonations, d.SponsorDeletedAt.Valid, d.SponsorEmail, d.SponsorPhone, d.SponsorAddress),
 				CreatedBy:      createdByResp,
@@ -284,7 +302,10 @@ func (h *DonationHandler) ListDonationsHandler(w http.ResponseWriter, r *http.Re
 		}
 	} else {
 
-		tCount, err := h.queries.CountDonationsPublicOpen(r.Context(), sponsorIDParam)
+		tCount, err := h.queries.CountDonationsPublicOpen(r.Context(), dbgen.CountDonationsPublicOpenParams{
+			SponsorID: sponsorIDParam,
+			Program:   programParam,
+		})
 		if err != nil {
 			response.InternalServerError(w, r, err, "Failed to count active donations")
 			return
@@ -295,6 +316,7 @@ func (h *DonationHandler) ListDonationsHandler(w http.ResponseWriter, r *http.Re
 			Limit:     int32(limit),
 			Offset:    offset,
 			SponsorID: sponsorIDParam,
+			Program:   programParam,
 		})
 		if err != nil {
 			response.InternalServerError(w, r, err, "Failed to list active donations")
@@ -339,6 +361,8 @@ func (h *DonationHandler) ListDonationsHandler(w http.ResponseWriter, r *http.Re
 				Name:       f.FoodName,
 				Quantity:   NumericToFloat64(f.Quantity),
 				Unit:       string(f.Unit),
+				IsSpoiled:  f.IsSpoiled,
+				Notes:      textPtr(f.Notes),
 			})
 		}
 
@@ -395,6 +419,7 @@ func (h *DonationHandler) ListDonationsHandler(w http.ResponseWriter, r *http.Re
 			Maps:      textPtr(it.Maps),
 			Message:   textPtr(it.Message),
 			Status:    string(it.Status),
+			Program:   "Food Rescue",
 			CreatedAt: it.CreatedAt.Format(time.RFC3339),
 			UpdatedAt: it.UpdatedAt.Format(time.RFC3339),
 			Sponsor:   BuildPublicSponsorResponse(it.SponsorID, it.SponsorName, it.SponsorLogo, it.SponsorHidden, it.HideSponsor),

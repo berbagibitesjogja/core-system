@@ -1,7 +1,12 @@
 package handler
 
 import (
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"net/http"
 	"strconv"
@@ -36,6 +41,7 @@ type HeroReservationResponse struct {
 	ID             uuid.UUID  `json:"id"`
 	DonationID     uuid.UUID  `json:"donation_id"`
 	HeroID         uuid.UUID  `json:"hero_id"`
+	ClaimCode      string     `json:"claim_code"`
 	Status         string     `json:"status"`
 	CancelledLate  bool       `json:"cancelled_late"`
 	CancelledAt    *time.Time `json:"cancelled_at"`
@@ -156,6 +162,7 @@ func (h *HeroWarHandler) ClaimDonationHandler(w http.ResponseWriter, r *http.Req
 	attendance, err := qtx.CreateHeroAttendance(ctx, dbgen.CreateHeroAttendanceParams{
 		DonationID: donationID,
 		HeroID:     claims.UserID,
+		ClaimCode:  generateClaimCode(),
 	})
 	if err != nil {
 		response.InternalServerError(w, r, err, "Failed to create reservation")
@@ -358,6 +365,7 @@ func (h *HeroWarHandler) ListReservationsHandler(w http.ResponseWriter, r *http.
 			ID:             row.ID,
 			DonationID:     row.DonationID,
 			HeroID:         row.HeroID,
+			ClaimCode:      row.ClaimCode,
 			Status:         string(row.Status),
 			CancelledLate:  row.CancelledLate,
 			CreatedAt:      row.CreatedAt,
@@ -400,4 +408,129 @@ func (h *HeroWarHandler) ListReservationsHandler(w http.ResponseWriter, r *http.
 		TotalPages: totalPages,
 	}
 	response.PaginatedSuccess(w, http.StatusOK, "Reservations retrieved successfully", resp, meta)
+}
+
+func generateClaimCode() string {
+	b := make([]byte, 2)
+	if _, err := rand.Read(b); err != nil {
+		return "CLM-0000"
+	}
+	return "CLM-" + strings.ToUpper(hex.EncodeToString(b))
+}
+
+type HeroSelfCheckInRequest struct {
+	QrToken string `json:"qr_token"`
+}
+
+func (h *HeroWarHandler) HeroSelfCheckInHandler(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	claims, ok := middleware.GetClaims(ctx)
+	if !ok || claims == nil || !claims.IsHero {
+		response.Forbidden(w, r, "Hero access required")
+		return
+	}
+
+	donationID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		response.BadRequest(w, r, "VAL_002", "Invalid donation ID", nil)
+		return
+	}
+
+	var req HeroSelfCheckInRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.BadRequest(w, r, "VAL_001", "Invalid JSON payload", nil)
+		return
+	}
+	token := strings.TrimSpace(req.QrToken)
+	if token == "" {
+		response.BadRequest(w, r, "VAL_001", "Validation failed", map[string]string{
+			"qr_token": "QR token is required",
+		})
+		return
+	}
+
+	tx, err := h.pool.Begin(ctx)
+	if err != nil {
+		response.InternalServerError(w, r, err, "Failed to begin transaction")
+		return
+	}
+	defer tx.Rollback(ctx)
+
+	qtx := h.queries.WithTx(tx)
+
+	don, err := qtx.GetDonationForShare(ctx, donationID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			response.NotFound(w, r, "Donation not found")
+			return
+		}
+		response.InternalServerError(w, r, err, "Failed to verify donation")
+		return
+	}
+
+	if don.Status == dbgen.DonationStatusDraft || don.Status == dbgen.DonationStatusCancelled {
+		response.BadRequest(w, r, "VAL_002", "Self check-in is not allowed for draft or cancelled donations", nil)
+		return
+	}
+
+	if !don.EnableQrCheckin {
+		response.BadRequest(w, r, "QR_CHECKIN_DISABLED", "QR self check-in is disabled for this donation", nil)
+		return
+	}
+
+	if !don.QrToken.Valid || subtle.ConstantTimeCompare([]byte(token), []byte(don.QrToken.String)) != 1 {
+		response.BadRequest(w, r, "INVALID_QR_TOKEN", "Invalid QR token", nil)
+		return
+	}
+
+	now := time.Now()
+	if now.Before(don.EventAt.Add(-h.cfg.War.HeroAttendanceWindowBefore)) || now.After(don.EventAt.Add(h.cfg.Donation.AutoCompleteAfter)) {
+		msg := fmt.Sprintf(
+			"Self check-in is only allowed between %s before and %s after the event start time",
+			formatWindowDuration(h.cfg.War.HeroAttendanceWindowBefore),
+			formatWindowDuration(h.cfg.Donation.AutoCompleteAfter),
+		)
+		response.BadRequest(w, r, "ATTENDANCE_WINDOW_NOT_OPEN", msg, nil)
+		return
+	}
+
+	att, err := qtx.GetActiveHeroAttendanceForUpdate(ctx, dbgen.GetActiveHeroAttendanceForUpdateParams{
+		DonationID: donationID,
+		HeroID:     claims.UserID,
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			response.NotFound(w, r, "Reservation not found")
+			return
+		}
+		response.InternalServerError(w, r, err, "Failed to check attendance")
+		return
+	}
+
+	if att.Status == dbgen.AttendanceStatusAttended {
+		response.Success(w, http.StatusOK, "Already checked in", map[string]any{
+			"id":          att.ID,
+			"donation_id": donationID,
+			"hero_id":     claims.UserID,
+			"status":      string(att.Status),
+		})
+		return
+	}
+	if att.Status == dbgen.AttendanceStatusAbsent {
+		response.BadRequest(w, r, "VAL_002", "Cannot self check-in after being marked absent", nil)
+		return
+	}
+
+	updated, err := qtx.HeroSelfCheckIn(ctx, att.ID)
+	if err != nil {
+		response.InternalServerError(w, r, err, "Failed to complete self check-in")
+		return
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		response.InternalServerError(w, r, err, "Failed to commit check-in")
+		return
+	}
+
+	response.Success(w, http.StatusOK, "Checked in successfully", toHeroAttendanceResponse(updated))
 }

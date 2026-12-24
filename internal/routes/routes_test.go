@@ -204,6 +204,7 @@ func TestActorBoundariesInRoutes(t *testing.T) {
 		// Hero War (war.go)
 		{http.MethodPost, "/api/v1/donations/00000000-0000-0000-0000-000000009999/claim", TierHeroOnly},
 		{http.MethodPost, "/api/v1/donations/00000000-0000-0000-0000-000000009999/cancel-claim", TierHeroOnly},
+		{http.MethodPost, "/api/v1/donations/00000000-0000-0000-0000-000000009999/check-in", TierHeroOnly},
 		{http.MethodGet, "/api/v1/heroes/me/reservations", TierHeroOnly},
 
 		// Staff War (war.go)
@@ -216,6 +217,7 @@ func TestActorBoundariesInRoutes(t *testing.T) {
 
 		// Attendance & Bans (attendance.go)
 		{http.MethodGet, "/api/v1/donations/00000000-0000-0000-0000-000000009999/attendances", TierOperationalOnly},
+		{http.MethodPost, "/api/v1/donations/00000000-0000-0000-0000-000000009999/attendances/check-in-code", TierOperationalOnly},
 		{http.MethodPost, "/api/v1/donations/00000000-0000-0000-0000-000000009999/attendances/00000000-0000-0000-0000-000000009999", TierOperationalOnly},
 		{http.MethodGet, "/api/v1/donations/00000000-0000-0000-0000-000000009999/war-slots/1/attendances", TierCoreOnly},
 		{http.MethodPost, "/api/v1/donations/00000000-0000-0000-0000-000000009999/war-slots/1/attendances/00000000-0000-0000-0000-000000009999", TierCoreOnly},

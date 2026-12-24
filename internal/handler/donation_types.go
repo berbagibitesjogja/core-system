@@ -16,6 +16,8 @@ type FoodItemInput struct {
 	FoodItemID int32   `json:"food_item_id"`
 	Quantity   float64 `json:"quantity"`
 	Unit       string  `json:"unit"`
+	IsSpoiled  *bool   `json:"is_spoiled,omitempty"`
+	Notes      *string `json:"notes,omitempty"`
 }
 
 type CreateDonationRequest struct {
@@ -26,8 +28,11 @@ type CreateDonationRequest struct {
 	Address                *string         `json:"address,omitempty"`
 	Maps                   *string         `json:"maps,omitempty"`
 	Message                *string         `json:"message,omitempty"`
+	Program                *string         `json:"program,omitempty"`
+	DocumentationURL       *string         `json:"documentation_url,omitempty"`
 	HideFromPublic         *bool           `json:"hide_from_public,omitempty"`
 	HideSponsor            *bool           `json:"hide_sponsor,omitempty"`
+	EnableQrCheckin        *bool           `json:"enable_qr_checkin,omitempty"`
 	Foods                  []FoodItemInput `json:"foods"`
 	BeneficiaryCategoryIDs []string        `json:"beneficiary_category_ids"`
 }
@@ -40,8 +45,11 @@ type UpdateDonationRequest struct {
 	Address                *string         `json:"address,omitempty"`
 	Maps                   *string         `json:"maps,omitempty"`
 	Message                *string         `json:"message,omitempty"`
+	Program                *string         `json:"program,omitempty"`
+	DocumentationURL       *string         `json:"documentation_url,omitempty"`
 	HideFromPublic         *bool           `json:"hide_from_public,omitempty"`
 	HideSponsor            *bool           `json:"hide_sponsor,omitempty"`
+	EnableQrCheckin        *bool           `json:"enable_qr_checkin,omitempty"`
 	Foods                  []FoodItemInput `json:"foods,omitempty"`
 	BeneficiaryCategoryIDs []string        `json:"beneficiary_category_ids,omitempty"`
 }
@@ -51,6 +59,8 @@ type FoodResponse struct {
 	Name       string  `json:"name"`
 	Quantity   float64 `json:"quantity"`
 	Unit       string  `json:"unit"`
+	IsSpoiled  bool    `json:"is_spoiled"`
+	Notes      *string `json:"notes,omitempty"`
 }
 
 type TargetResponse struct {
@@ -91,10 +101,14 @@ type DonationStaffResponse struct {
 	Address        *string              `json:"address,omitempty"`
 	Maps           *string              `json:"maps,omitempty"`
 	Message        *string              `json:"message,omitempty"`
-	Status         string               `json:"status"`
-	HideFromPublic bool                 `json:"hide_from_public"`
-	HideSponsor    bool                 `json:"hide_sponsor"`
-	CreatedAt      string               `json:"created_at"`
+	Status           string               `json:"status"`
+	Program          string               `json:"program"`
+	DocumentationURL *string              `json:"documentation_url,omitempty"`
+	HideFromPublic   bool                 `json:"hide_from_public"`
+	HideSponsor      bool                 `json:"hide_sponsor"`
+	EnableQrCheckin  bool                 `json:"enable_qr_checkin"`
+	QrToken          *string              `json:"qr_token,omitempty"`
+	CreatedAt        string               `json:"created_at"`
 	UpdatedAt      string               `json:"updated_at"`
 	Sponsor        StaffSponsorResponse `json:"sponsor"`
 	CreatedBy      *CreatedByResponse   `json:"created_by,omitempty"`
@@ -111,12 +125,19 @@ type DonationPublicResponse struct {
 	Address   *string               `json:"address,omitempty"`
 	Maps      *string               `json:"maps,omitempty"`
 	Message   *string               `json:"message,omitempty"`
-	Status    string                `json:"status"`
-	CreatedAt string                `json:"created_at"`
+	Status           string                `json:"status"`
+	Program          string                `json:"program"`
+	DocumentationURL *string               `json:"documentation_url,omitempty"`
+	CreatedAt        string                `json:"created_at"`
 	UpdatedAt string                `json:"updated_at"`
 	Sponsor   PublicSponsorResponse `json:"sponsor"`
 	Foods     []FoodResponse        `json:"foods"`
 	Targets   []TargetResponse      `json:"targets"`
+}
+
+var validDonationPrograms = map[string]dbgen.DonationProgram{
+	"Food Rescue": dbgen.DonationProgramFoodRescue,
+	"CSR":         dbgen.DonationProgramCSR,
 }
 
 var validFoodUnits = map[string]dbgen.FoodUnit{
@@ -405,6 +426,8 @@ func buildFoodResponses(foodsList []dbgen.ListFoodsByDonationIDRow) []FoodRespon
 			Name:       fl.FoodName,
 			Quantity:   NumericToFloat64(fl.Quantity),
 			Unit:       string(fl.Unit),
+			IsSpoiled:  fl.IsSpoiled,
+			Notes:      textPtr(fl.Notes),
 		})
 	}
 	return foodResponses
@@ -459,10 +482,14 @@ func buildDonationStaffResponse(details dbgen.GetDonationDetailsByIDRow, foods [
 		Address:        textPtr(details.Address),
 		Maps:           textPtr(details.Maps),
 		Message:        textPtr(details.Message),
-		Status:         string(details.Status),
-		HideFromPublic: details.HideFromPublic,
-		HideSponsor:    details.HideSponsor,
-		CreatedAt:      details.CreatedAt.Format(time.RFC3339),
+		Status:           string(details.Status),
+		Program:          string(details.Program),
+		DocumentationURL: textPtr(details.DocumentationUrl),
+		HideFromPublic:   details.HideFromPublic,
+		HideSponsor:      details.HideSponsor,
+		EnableQrCheckin:  details.EnableQrCheckin,
+		QrToken:          textPtr(details.QrToken),
+		CreatedAt:        details.CreatedAt.Format(time.RFC3339),
 		UpdatedAt:      details.UpdatedAt.Format(time.RFC3339),
 		Sponsor:        BuildStaffSponsorResponse(details.SponsorID, details.SponsorName, details.SponsorLogo, details.SponsorHidden, details.SponsorHideDonations, details.SponsorDeletedAt.Valid, details.SponsorEmail, details.SponsorPhone, details.SponsorAddress),
 		CreatedBy:      createdByResp,
@@ -483,8 +510,10 @@ func buildDonationPublicResponse(details dbgen.GetDonationDetailsByIDRow, foods 
 		Address:   textPtr(details.Address),
 		Maps:      textPtr(details.Maps),
 		Message:   textPtr(details.Message),
-		Status:    string(details.Status),
-		CreatedAt: details.CreatedAt.Format(time.RFC3339),
+		Status:           string(details.Status),
+		Program:          string(details.Program),
+		DocumentationURL: textPtr(details.DocumentationUrl),
+		CreatedAt:        details.CreatedAt.Format(time.RFC3339),
 		UpdatedAt: details.UpdatedAt.Format(time.RFC3339),
 		Sponsor:   BuildPublicSponsorResponse(details.SponsorID, details.SponsorName, details.SponsorLogo, details.SponsorHidden || details.SponsorHideDonations || details.SponsorDeletedAt.Valid, details.HideSponsor),
 		Foods:     foods,

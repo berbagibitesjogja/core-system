@@ -6,6 +6,8 @@ CREATE TABLE foods (
     food_item_id INTEGER NOT NULL REFERENCES food_items(id),
     quantity NUMERIC(10,2) NOT NULL CHECK (quantity > 0),
     unit food_unit NOT NULL,
+    is_spoiled BOOLEAN NOT NULL DEFAULT FALSE,
+    notes TEXT,
     PRIMARY KEY (donation_id, food_item_id)
 );
 

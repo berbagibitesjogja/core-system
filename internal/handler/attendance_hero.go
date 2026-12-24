@@ -78,6 +78,7 @@ type HeroAttendanceResponse struct {
 	ID            uuid.UUID  `json:"id"`
 	DonationID    uuid.UUID  `json:"donation_id"`
 	HeroID        uuid.UUID  `json:"hero_id"`
+	ClaimCode     string     `json:"claim_code"`
 	Status        string     `json:"status"`
 	CancelledLate bool       `json:"cancelled_late"`
 	CancelledAt   *time.Time `json:"cancelled_at"`
@@ -93,6 +94,7 @@ func toHeroAttendanceResponse(a dbgen.HeroAttendance) HeroAttendanceResponse {
 		ID:            a.ID,
 		DonationID:    a.DonationID,
 		HeroID:        a.HeroID,
+		ClaimCode:     a.ClaimCode,
 		Status:        string(a.Status),
 		CancelledLate: a.CancelledLate,
 		CreatedAt:     a.CreatedAt,
@@ -212,15 +214,20 @@ func (h *AttendanceHandler) ListHeroAttendancesHandler(w http.ResponseWriter, r 
 	items := make([]HeroAttendanceItem, 0, len(rows))
 	for _, row := range rows {
 		item := HeroAttendanceItem{
-			ID:            row.ID,
-			DonationID:    row.DonationID,
-			HeroID:        row.HeroID,
-			HeroName:      row.HeroName,
-			HeroEmail:     row.HeroEmail,
-			Status:        string(row.Status),
+			ID:                      row.ID,
+			DonationID:              row.DonationID,
+			HeroID:                  row.HeroID,
+			ClaimCode:               row.ClaimCode,
+			HeroName:                row.HeroName,
+			HeroEmail:               row.HeroEmail,
+			Status:                  string(row.Status),
 			CancelledLate: row.CancelledLate,
 			CreatedAt:     row.CreatedAt,
 			UpdatedAt:     row.UpdatedAt,
+		}
+		if row.BeneficiaryCategoryName != "" {
+			catName := row.BeneficiaryCategoryName
+			item.BeneficiaryCategoryName = &catName
 		}
 		if row.CancelledAt.Valid {
 			t := row.CancelledAt.Time
@@ -376,6 +383,119 @@ func (h *AttendanceHandler) MarkHeroAttendanceHandler(w http.ResponseWriter, r *
 			response.InternalServerError(w, r, err, "Failed to auto-lift attendance penalty")
 			return
 		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		response.InternalServerError(w, r, err, "Failed to commit attendance update")
+		return
+	}
+
+	response.Success(w, http.StatusOK, "Attendance marked successfully", toHeroAttendanceResponse(updated))
+}
+
+type MarkHeroAttendanceByCodeRequest struct {
+	ClaimCode string  `json:"claim_code"`
+	Notes     *string `json:"notes,omitempty"`
+}
+
+func (h *AttendanceHandler) MarkHeroAttendanceByCodeHandler(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	claims, ok := middleware.GetClaims(ctx)
+	if !ok || claims == nil || !claims.IsStaff {
+		response.Forbidden(w, r, "Staff access required")
+		return
+	}
+
+	donationID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		response.BadRequest(w, r, "VAL_002", "Invalid donation ID", nil)
+		return
+	}
+
+	var req MarkHeroAttendanceByCodeRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.BadRequest(w, r, "VAL_001", "Invalid JSON payload", nil)
+		return
+	}
+
+	code := strings.ToUpper(strings.TrimSpace(req.ClaimCode))
+	if code == "" {
+		response.BadRequest(w, r, "VAL_001", "Validation failed", map[string]string{
+			"claim_code": "Claim code is required",
+		})
+		return
+	}
+	if !strings.HasPrefix(code, "CLM-") {
+		code = "CLM-" + code
+	}
+
+	tx, err := h.pool.Begin(ctx)
+	if err != nil {
+		response.InternalServerError(w, r, err, "Failed to begin transaction")
+		return
+	}
+	defer tx.Rollback(ctx)
+
+	qtx := h.queries.WithTx(tx)
+
+	don, err := qtx.GetDonationForShare(ctx, donationID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			response.NotFound(w, r, "Donation not found")
+			return
+		}
+		response.InternalServerError(w, r, err, "Failed to check donation")
+		return
+	}
+
+	if don.Status == dbgen.DonationStatusDraft || don.Status == dbgen.DonationStatusCancelled {
+		response.BadRequest(w, r, "VAL_002", "Attendance can only be marked for open, closed, or completed donations", nil)
+		return
+	}
+
+	if time.Now().Before(don.EventAt.Add(-h.cfg.War.HeroAttendanceWindowBefore)) {
+		msg := fmt.Sprintf("Attendance check-in window opens %s prior to event time", formatWindowDuration(h.cfg.War.HeroAttendanceWindowBefore))
+		response.BadRequest(w, r, "ATTENDANCE_WINDOW_NOT_OPEN", msg, nil)
+		return
+	}
+
+	att, err := qtx.GetHeroAttendanceByClaimCodeForUpdate(ctx, dbgen.GetHeroAttendanceByClaimCodeForUpdateParams{
+		DonationID: donationID,
+		ClaimCode:  code,
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			response.NotFound(w, r, "Hero attendance record not found for this claim code")
+			return
+		}
+		response.InternalServerError(w, r, err, "Failed to lock attendance record")
+		return
+	}
+
+	if att.Status == dbgen.AttendanceStatusCancelled {
+		response.BadRequest(w, r, "VAL_002", "Cannot mark attendance for cancelled reservations", nil)
+		return
+	}
+
+	notesVal := pgtype.Text{}
+	if req.Notes != nil {
+		notesVal = pgtype.Text{String: *req.Notes, Valid: true}
+	}
+
+	updated, err := qtx.MarkHeroAttendance(ctx, dbgen.MarkHeroAttendanceParams{
+		ID:       att.ID,
+		Column2:  dbgen.AttendanceStatusAttended,
+		MarkedBy: pgtype.UUID{Bytes: claims.UserID, Valid: true},
+		Notes:    notesVal,
+	})
+	if err != nil {
+		response.InternalServerError(w, r, err, "Failed to mark attendance")
+		return
+	}
+
+	if err := qtx.AutoLiftHeroBan(ctx, pgtype.UUID{Bytes: att.ID, Valid: true}); err != nil {
+		response.InternalServerError(w, r, err, "Failed to auto-lift attendance penalty")
+		return
 	}
 
 	if err := tx.Commit(ctx); err != nil {

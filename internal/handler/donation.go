@@ -2,6 +2,8 @@ package handler
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -126,19 +128,52 @@ func (h *DonationHandler) CreateDonationHandler(w http.ResponseWriter, r *http.R
 		msgParam = pgtype.Text{String: strings.TrimSpace(*req.Message), Valid: true}
 	}
 
+	programParam := dbgen.DonationProgramFoodRescue
+	if req.Program != nil {
+		p, ok := validDonationPrograms[strings.TrimSpace(*req.Program)]
+		if !ok {
+			response.BadRequest(w, r, "VAL_001", "Validation failed", map[string]string{
+				"program": "Program must be 'Food Rescue' or 'CSR'",
+			})
+			return
+		}
+		programParam = p
+	}
+
+	var docURLParam pgtype.Text
+	if req.DocumentationURL != nil && strings.TrimSpace(*req.DocumentationURL) != "" {
+		trimmed := strings.TrimSpace(*req.DocumentationURL)
+		if len(trimmed) > 1000 {
+			response.BadRequest(w, r, "VAL_001", "Validation failed", map[string]string{
+				"documentation_url": "Documentation URL cannot exceed 1000 characters",
+			})
+			return
+		}
+		docURLParam = pgtype.Text{String: trimmed, Valid: true}
+	}
+
+	enableQrCheckin := true
+	if req.EnableQrCheckin != nil {
+		enableQrCheckin = *req.EnableQrCheckin
+	}
+
 	donation, err := txQueries.CreateDonation(r.Context(), dbgen.CreateDonationParams{
-		SponsorID:      sponsorUUID,
-		CreatedBy:      pgtype.UUID{Bytes: claims.UserID, Valid: true},
-		EventAt:        eventTime,
-		Quota:          quota,
-		HeroQuota:      heroQuota,
-		Remain:         heroQuota,
-		Address:        addrParam,
-		Maps:           mapsParam,
-		Message:        msgParam,
-		Status:         dbgen.DonationStatusDraft,
-		HideFromPublic: hideFromPublic,
-		HideSponsor:    hideSponsor,
+		SponsorID:        sponsorUUID,
+		CreatedBy:        pgtype.UUID{Bytes: claims.UserID, Valid: true},
+		EventAt:          eventTime,
+		Quota:            quota,
+		HeroQuota:        heroQuota,
+		Remain:           heroQuota,
+		Address:          addrParam,
+		Maps:             mapsParam,
+		Message:          msgParam,
+		Status:           dbgen.DonationStatusDraft,
+		HideFromPublic:   hideFromPublic,
+		HideSponsor:      hideSponsor,
+		Program:          programParam,
+		DocumentationUrl: docURLParam,
+		EnableQrCheckin:  enableQrCheckin,
+		QrToken:          pgtype.Text{String: generateQRToken(), Valid: true},
 	})
 	if err != nil {
 		if response.HandleDBError(w, r, err) {
@@ -157,11 +192,21 @@ func (h *DonationHandler) CreateDonationHandler(w http.ResponseWriter, r *http.R
 			return
 		}
 		unitClean := strings.ToLower(strings.TrimSpace(f.Unit))
+		isSpoiled := false
+		if f.IsSpoiled != nil {
+			isSpoiled = *f.IsSpoiled
+		}
+		var foodNotes pgtype.Text
+		if f.Notes != nil && strings.TrimSpace(*f.Notes) != "" {
+			foodNotes = pgtype.Text{String: strings.TrimSpace(*f.Notes), Valid: true}
+		}
 		_, err = txQueries.CreateFood(r.Context(), dbgen.CreateFoodParams{
 			DonationID: donation.ID,
 			FoodItemID: f.FoodItemID,
 			Quantity:   num,
 			Unit:       validFoodUnits[unitClean],
+			IsSpoiled:  isSpoiled,
+			Notes:      foodNotes,
 		})
 		if err != nil {
 			if response.HandleDBError(w, r, err) {
@@ -495,11 +540,21 @@ func (h *DonationHandler) UpdateDonationHandler(w http.ResponseWriter, r *http.R
 				return
 			}
 			unitClean := dbgen.FoodUnit(strings.ToLower(strings.TrimSpace(f.Unit)))
+			isSpoiled := false
+			if f.IsSpoiled != nil {
+				isSpoiled = *f.IsSpoiled
+			}
+			var foodNotes pgtype.Text
+			if f.Notes != nil && strings.TrimSpace(*f.Notes) != "" {
+				foodNotes = pgtype.Text{String: strings.TrimSpace(*f.Notes), Valid: true}
+			}
 			if _, err := txQueries.CreateFood(r.Context(), dbgen.CreateFoodParams{
 				DonationID: donationUUID,
 				FoodItemID: f.FoodItemID,
 				Quantity:   qtyNumeric,
 				Unit:       unitClean,
+				IsSpoiled:  isSpoiled,
+				Notes:      foodNotes,
 			}); err != nil {
 				response.InternalServerError(w, r, err, "Failed to attach food item")
 				return
@@ -507,19 +562,54 @@ func (h *DonationHandler) UpdateDonationHandler(w http.ResponseWriter, r *http.R
 		}
 	}
 
+	finalProgram := current.Program
+	if req.Program != nil {
+		p, ok := validDonationPrograms[strings.TrimSpace(*req.Program)]
+		if !ok {
+			response.BadRequest(w, r, "VAL_001", "Validation failed", map[string]string{
+				"program": "Program must be 'Food Rescue' or 'CSR'",
+			})
+			return
+		}
+		finalProgram = p
+	}
+
+	finalDocURL := current.DocumentationUrl
+	if req.DocumentationURL != nil {
+		trimmed := strings.TrimSpace(*req.DocumentationURL)
+		if trimmed == "" {
+			finalDocURL = pgtype.Text{Valid: false}
+		} else if len(trimmed) > 1000 {
+			response.BadRequest(w, r, "VAL_001", "Validation failed", map[string]string{
+				"documentation_url": "Documentation URL cannot exceed 1000 characters",
+			})
+			return
+		} else {
+			finalDocURL = pgtype.Text{String: trimmed, Valid: true}
+		}
+	}
+
+	finalEnableQrCheckin := current.EnableQrCheckin
+	if req.EnableQrCheckin != nil {
+		finalEnableQrCheckin = *req.EnableQrCheckin
+	}
+
 	_, err = txQueries.UpdateDonation(r.Context(), dbgen.UpdateDonationParams{
-		ID:             donationUUID,
-		SponsorID:      finalSponsorID,
-		EventAt:        finalEventAt,
-		Quota:          finalQuota,
-		HeroQuota:      finalHeroQuota,
-		Remain:         finalRemain,
-		Address:        finalAddress,
-		Maps:           finalMaps,
-		Message:        finalMessage,
-		Status:         finalStatus,
-		HideFromPublic: finalHideFromPublic,
-		HideSponsor:    finalHideSponsor,
+		ID:               donationUUID,
+		SponsorID:        finalSponsorID,
+		EventAt:          finalEventAt,
+		Quota:            finalQuota,
+		HeroQuota:        finalHeroQuota,
+		Remain:           finalRemain,
+		Address:          finalAddress,
+		Maps:             finalMaps,
+		Message:          finalMessage,
+		Status:           finalStatus,
+		HideFromPublic:   finalHideFromPublic,
+		HideSponsor:      finalHideSponsor,
+		Program:          finalProgram,
+		DocumentationUrl: finalDocURL,
+		EnableQrCheckin:  finalEnableQrCheckin,
 	})
 	if err != nil {
 		response.InternalServerError(w, r, err, "Failed to update donation")
@@ -608,4 +698,12 @@ func (h *DonationHandler) DeleteDonationHandler(w http.ResponseWriter, r *http.R
 	response.Success(w, http.StatusOK, "Donation deleted successfully", map[string]string{
 		"id": row.ID.String(),
 	})
+}
+
+func generateQRToken() string {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return uuid.New().String()
+	}
+	return hex.EncodeToString(b)
 }

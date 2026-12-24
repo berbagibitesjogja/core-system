@@ -17,11 +17,13 @@ INSERT INTO foods (
     donation_id,
     food_item_id,
     quantity,
-    unit
+    unit,
+    is_spoiled,
+    notes
 ) VALUES (
-    $1, $2, $3, $4
+    $1, $2, $3, $4, $5, $6
 )
-RETURNING donation_id, food_item_id, quantity, unit
+RETURNING donation_id, food_item_id, quantity, unit, is_spoiled, notes
 `
 
 type CreateFoodParams struct {
@@ -29,6 +31,8 @@ type CreateFoodParams struct {
 	FoodItemID int32
 	Quantity   pgtype.Numeric
 	Unit       FoodUnit
+	IsSpoiled  bool
+	Notes      pgtype.Text
 }
 
 func (q *Queries) CreateFood(ctx context.Context, arg CreateFoodParams) (Food, error) {
@@ -37,6 +41,8 @@ func (q *Queries) CreateFood(ctx context.Context, arg CreateFoodParams) (Food, e
 		arg.FoodItemID,
 		arg.Quantity,
 		arg.Unit,
+		arg.IsSpoiled,
+		arg.Notes,
 	)
 	var i Food
 	err := row.Scan(
@@ -44,6 +50,8 @@ func (q *Queries) CreateFood(ctx context.Context, arg CreateFoodParams) (Food, e
 		&i.FoodItemID,
 		&i.Quantity,
 		&i.Unit,
+		&i.IsSpoiled,
+		&i.Notes,
 	)
 	return i, err
 }
@@ -64,6 +72,8 @@ SELECT
     f.food_item_id,
     f.quantity,
     f.unit,
+    f.is_spoiled,
+    f.notes,
     fi.name AS food_name
 FROM foods f
 JOIN food_items fi ON fi.id = f.food_item_id
@@ -76,6 +86,8 @@ type ListFoodsByDonationIDRow struct {
 	FoodItemID int32
 	Quantity   pgtype.Numeric
 	Unit       FoodUnit
+	IsSpoiled  bool
+	Notes      pgtype.Text
 	FoodName   string
 }
 
@@ -93,6 +105,8 @@ func (q *Queries) ListFoodsByDonationID(ctx context.Context, donationID uuid.UUI
 			&i.FoodItemID,
 			&i.Quantity,
 			&i.Unit,
+			&i.IsSpoiled,
+			&i.Notes,
 			&i.FoodName,
 		); err != nil {
 			return nil, err
@@ -111,6 +125,8 @@ SELECT
     f.food_item_id,
     f.quantity,
     f.unit,
+    f.is_spoiled,
+    f.notes,
     fi.name AS food_name
 FROM foods f
 JOIN food_items fi ON fi.id = f.food_item_id
@@ -123,6 +139,8 @@ type ListFoodsByDonationIDsRow struct {
 	FoodItemID int32
 	Quantity   pgtype.Numeric
 	Unit       FoodUnit
+	IsSpoiled  bool
+	Notes      pgtype.Text
 	FoodName   string
 }
 
@@ -140,6 +158,8 @@ func (q *Queries) ListFoodsByDonationIDs(ctx context.Context, dollar_1 []uuid.UU
 			&i.FoodItemID,
 			&i.Quantity,
 			&i.Unit,
+			&i.IsSpoiled,
+			&i.Notes,
 			&i.FoodName,
 		); err != nil {
 			return nil, err

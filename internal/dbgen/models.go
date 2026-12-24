@@ -143,6 +143,48 @@ func (ns NullBanScope) Value() (driver.Value, error) {
 	return string(ns.BanScope), nil
 }
 
+type DonationProgram string
+
+const (
+	DonationProgramFoodRescue DonationProgram = "Food Rescue"
+	DonationProgramCSR        DonationProgram = "CSR"
+)
+
+func (e *DonationProgram) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = DonationProgram(s)
+	case string:
+		*e = DonationProgram(s)
+	default:
+		return fmt.Errorf("unsupported scan type for DonationProgram: %T", src)
+	}
+	return nil
+}
+
+type NullDonationProgram struct {
+	DonationProgram DonationProgram
+	Valid           bool // Valid is true if DonationProgram is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullDonationProgram) Scan(value interface{}) error {
+	if value == nil {
+		ns.DonationProgram, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.DonationProgram.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullDonationProgram) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.DonationProgram), nil
+}
+
 type DonationStatus string
 
 const (
@@ -428,22 +470,26 @@ type Division struct {
 }
 
 type Donation struct {
-	ID             uuid.UUID
-	SponsorID      uuid.UUID
-	CreatedBy      pgtype.UUID
-	EventAt        time.Time
-	Quota          int32
-	HeroQuota      int32
-	Remain         int32
-	Address        pgtype.Text
-	Maps           pgtype.Text
-	Message        pgtype.Text
-	Status         DonationStatus
-	HideFromPublic bool
-	HideSponsor    bool
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
-	DeletedAt      pgtype.Timestamptz
+	ID               uuid.UUID
+	SponsorID        uuid.UUID
+	CreatedBy        pgtype.UUID
+	EventAt          time.Time
+	Quota            int32
+	HeroQuota        int32
+	Remain           int32
+	Address          pgtype.Text
+	Maps             pgtype.Text
+	Message          pgtype.Text
+	Status           DonationStatus
+	Program          DonationProgram
+	DocumentationUrl pgtype.Text
+	HideFromPublic   bool
+	HideSponsor      bool
+	EnableQrCheckin  bool
+	QrToken          pgtype.Text
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	DeletedAt        pgtype.Timestamptz
 }
 
 type DonationTarget struct {
@@ -469,6 +515,8 @@ type Food struct {
 	FoodItemID int32
 	Quantity   pgtype.Numeric
 	Unit       FoodUnit
+	IsSpoiled  bool
+	Notes      pgtype.Text
 }
 
 type FoodItem struct {
@@ -489,6 +537,7 @@ type HeroAttendance struct {
 	ID            uuid.UUID
 	DonationID    uuid.UUID
 	HeroID        uuid.UUID
+	ClaimCode     string
 	Status        AttendanceStatus
 	CancelledLate bool
 	CancelledAt   pgtype.Timestamptz
@@ -536,10 +585,10 @@ type Reimbursement struct {
 	PaidBy          pgtype.UUID
 	PaidAt          pgtype.Timestamptz
 	RejectionReason pgtype.Text
+	ReferenceNumber pgtype.Text
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 	DeletedAt       pgtype.Timestamptz
-	ReferenceNumber pgtype.Text
 }
 
 type ReimbursementFile struct {

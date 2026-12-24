@@ -3,11 +3,13 @@ INSERT INTO foods (
     donation_id,
     food_item_id,
     quantity,
-    unit
+    unit,
+    is_spoiled,
+    notes
 ) VALUES (
-    $1, $2, $3, $4
+    $1, $2, $3, $4, $5, $6
 )
-RETURNING donation_id, food_item_id, quantity, unit;
+RETURNING donation_id, food_item_id, quantity, unit, is_spoiled, notes;
 
 -- name: ListFoodsByDonationID :many
 SELECT
@@ -15,6 +17,8 @@ SELECT
     f.food_item_id,
     f.quantity,
     f.unit,
+    f.is_spoiled,
+    f.notes,
     fi.name AS food_name
 FROM foods f
 JOIN food_items fi ON fi.id = f.food_item_id
@@ -27,6 +31,8 @@ SELECT
     f.food_item_id,
     f.quantity,
     f.unit,
+    f.is_spoiled,
+    f.notes,
     fi.name AS food_name
 FROM foods f
 JOIN food_items fi ON fi.id = f.food_item_id

@@ -104,6 +104,7 @@ Retrieves a paginated list of food donations.
 | `status` | string | No | `open` (public) / `all` (staff) | Filter by status. Public callers accept `open` or `completed`. Staff accept any status. |
 | `search` | string | No | `null` | Substring match against address and sponsor name (staff only). Wildcard characters `\`, `%`, and `_` are escaped automatically. |
 | `sponsor_id` | string (UUID) | No | `null` | Filter donations belonging to a specific sponsor. Must be a valid UUID (`VAL_001` if malformed). Supported for both staff and public reads. |
+| `program` | string | No | `null` | Filter by donation program: `Food Rescue` or `CSR` (`VAL_001` if invalid). Supported for both staff and public reads. |
 
 #### Responses
 
@@ -124,6 +125,8 @@ Retrieves a paginated list of food donations.
       "maps": "https://maps.google.com/?q=-7.76,110.38",
       "message": "Pengambilan makanan di dekat gerbang barat.",
       "status": "open",
+      "program": "Food Rescue",
+      "documentation_url": "https://drive.google.com/drive/folders/example-docs",
       "hide_sponsor": false,
       "created_at": "2026-11-12T10:00:00Z",
       "updated_at": "2026-11-12T10:00:00Z",
@@ -137,7 +140,9 @@ Retrieves a paginated list of food donations.
           "food_item_id": 1,
           "name": "Nasi Kotak Ayam Bakar",
           "quantity": 50.0,
-          "unit": "portion"
+          "unit": "portion",
+          "is_spoiled": false,
+          "notes": null
         }
       ],
       "targets": [
@@ -180,8 +185,12 @@ Staff callers receive additional fields: `hide_from_public`, `created_by`, and f
       "maps": "https://maps.google.com/?q=-7.76,110.38",
       "message": "Pengambilan makanan di dekat gerbang barat.",
       "status": "open",
+      "program": "Food Rescue",
+      "documentation_url": "https://drive.google.com/drive/folders/example-docs",
       "hide_from_public": false,
       "hide_sponsor": false,
+      "enable_qr_checkin": true,
+      "qr_token": "qr_seed_token_2005",
       "created_at": "2026-11-12T10:00:00Z",
       "updated_at": "2026-11-12T10:00:00Z",
       "sponsor": {
@@ -204,7 +213,9 @@ Staff callers receive additional fields: `hide_from_public`, `created_by`, and f
           "food_item_id": 1,
           "name": "Nasi Kotak Ayam Bakar",
           "quantity": 50.0,
-          "unit": "portion"
+          "unit": "portion",
+          "is_spoiled": false,
+          "notes": null
         }
       ],
       "targets": [
@@ -288,12 +299,17 @@ Creates a new food distribution event in `draft` status.
 | `address` | string | No | Physical venue address. Max 500 characters. |
 | `maps` | string | No | Google Maps / GPS link. |
 | `message` | string | No | Freeform staff notes or instructions for beneficiaries. |
+| `program` | string | No | Program type: `"Food Rescue"` or `"CSR"`. Defaults to `"Food Rescue"` if omitted; empty string or other values return `400 VAL_001`. |
+| `documentation_url` | string | No | External documentation link (e.g., Google Drive). Max 1000 characters. |
 | `hide_from_public` | boolean | No | When `true`, hides the donation from public/hero views. Defaults to `true`. |
 | `hide_sponsor` | boolean | No | When `true`, masks sponsor to `"Generous sponsor"` for this specific event. Defaults to `false`. |
+| `enable_qr_checkin` | boolean | No | Enables or disables Hero QR self-check-in for this donation. Defaults to `true`. |
 | `foods` | array of objects | **Yes** | At least 1 food item required. Cannot contain duplicate `food_item_id`s. |
 | `foods[].food_item_id` | integer | **Yes** | Must reference an existing record in `food_items(id)`. |
 | `foods[].quantity` | float | **Yes** | Amount of food. Must be `> 0`. |
 | `foods[].unit` | string | **Yes** | One of: `kg`, `g`, `l`, `ml`, `portion`, `pack`, `piece`. |
+| `foods[].is_spoiled` | boolean | No | Marks food item as spoiled (`false` by default). Spoiled items are excluded from rescued food metrics. |
+| `foods[].notes` | string | No | Optional inspection notes for the food item (e.g., spoilage details). |
 | `beneficiary_category_ids` | array of UUIDs | **No** | Target categories. An empty list `[]` or omitted field represents a general food drive open to all registered Heroes. |
 
 #### Responses

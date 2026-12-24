@@ -80,7 +80,7 @@ SET status = 'cancelled',
     cancelled_late = $2,
     updated_at = NOW()
 WHERE id = $1 AND cancelled_at IS NULL
-RETURNING id, donation_id, hero_id, status, cancelled_late, cancelled_at, attended_at, marked_by, notes, created_at, updated_at
+RETURNING id, donation_id, hero_id, claim_code, status, cancelled_late, cancelled_at, attended_at, marked_by, notes, created_at, updated_at
 `
 
 type CancelHeroAttendanceParams struct {
@@ -95,6 +95,7 @@ func (q *Queries) CancelHeroAttendance(ctx context.Context, arg CancelHeroAttend
 		&i.ID,
 		&i.DonationID,
 		&i.HeroID,
+		&i.ClaimCode,
 		&i.Status,
 		&i.CancelledLate,
 		&i.CancelledAt,
@@ -375,24 +376,26 @@ func (q *Queries) CountUserBans(ctx context.Context, arg CountUserBansParams) (i
 
 const createHeroAttendance = `-- name: CreateHeroAttendance :one
 INSERT INTO hero_attendances (
-    donation_id, hero_id, status
+    donation_id, hero_id, claim_code, status
 ) VALUES (
-    $1, $2, 'registered'
-) RETURNING id, donation_id, hero_id, status, cancelled_late, cancelled_at, attended_at, marked_by, notes, created_at, updated_at
+    $1, $2, $3, 'registered'
+) RETURNING id, donation_id, hero_id, claim_code, status, cancelled_late, cancelled_at, attended_at, marked_by, notes, created_at, updated_at
 `
 
 type CreateHeroAttendanceParams struct {
 	DonationID uuid.UUID
 	HeroID     uuid.UUID
+	ClaimCode  string
 }
 
 func (q *Queries) CreateHeroAttendance(ctx context.Context, arg CreateHeroAttendanceParams) (HeroAttendance, error) {
-	row := q.db.QueryRow(ctx, createHeroAttendance, arg.DonationID, arg.HeroID)
+	row := q.db.QueryRow(ctx, createHeroAttendance, arg.DonationID, arg.HeroID, arg.ClaimCode)
 	var i HeroAttendance
 	err := row.Scan(
 		&i.ID,
 		&i.DonationID,
 		&i.HeroID,
+		&i.ClaimCode,
 		&i.Status,
 		&i.CancelledLate,
 		&i.CancelledAt,
@@ -567,9 +570,23 @@ type GetActiveHeroAttendanceParams struct {
 	HeroID     uuid.UUID
 }
 
-func (q *Queries) GetActiveHeroAttendance(ctx context.Context, arg GetActiveHeroAttendanceParams) (HeroAttendance, error) {
+type GetActiveHeroAttendanceRow struct {
+	ID            uuid.UUID
+	DonationID    uuid.UUID
+	HeroID        uuid.UUID
+	Status        AttendanceStatus
+	CancelledLate bool
+	CancelledAt   pgtype.Timestamptz
+	AttendedAt    pgtype.Timestamptz
+	MarkedBy      pgtype.UUID
+	Notes         pgtype.Text
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
+func (q *Queries) GetActiveHeroAttendance(ctx context.Context, arg GetActiveHeroAttendanceParams) (GetActiveHeroAttendanceRow, error) {
 	row := q.db.QueryRow(ctx, getActiveHeroAttendance, arg.DonationID, arg.HeroID)
-	var i HeroAttendance
+	var i GetActiveHeroAttendanceRow
 	err := row.Scan(
 		&i.ID,
 		&i.DonationID,
@@ -826,7 +843,7 @@ func (q *Queries) GetConfiguredWarSlotByID(ctx context.Context, id int64) (GetCo
 
 const getDonationForShare = `-- name: GetDonationForShare :one
 
-SELECT status, event_at
+SELECT status, event_at, enable_qr_checkin, qr_token
 FROM donations
 WHERE id = $1 AND deleted_at IS NULL
 LIMIT 1
@@ -834,8 +851,10 @@ FOR SHARE
 `
 
 type GetDonationForShareRow struct {
-	Status  DonationStatus
-	EventAt time.Time
+	Status          DonationStatus
+	EventAt         time.Time
+	EnableQrCheckin bool
+	QrToken         pgtype.Text
 }
 
 // ============================================================================
@@ -844,7 +863,44 @@ type GetDonationForShareRow struct {
 func (q *Queries) GetDonationForShare(ctx context.Context, id uuid.UUID) (GetDonationForShareRow, error) {
 	row := q.db.QueryRow(ctx, getDonationForShare, id)
 	var i GetDonationForShareRow
-	err := row.Scan(&i.Status, &i.EventAt)
+	err := row.Scan(
+		&i.Status,
+		&i.EventAt,
+		&i.EnableQrCheckin,
+		&i.QrToken,
+	)
+	return i, err
+}
+
+const getHeroAttendanceByClaimCodeForUpdate = `-- name: GetHeroAttendanceByClaimCodeForUpdate :one
+SELECT id, hero_id, status, cancelled_at
+FROM hero_attendances
+WHERE donation_id = $1 AND claim_code = $2
+LIMIT 1
+FOR UPDATE
+`
+
+type GetHeroAttendanceByClaimCodeForUpdateParams struct {
+	DonationID uuid.UUID
+	ClaimCode  string
+}
+
+type GetHeroAttendanceByClaimCodeForUpdateRow struct {
+	ID          uuid.UUID
+	HeroID      uuid.UUID
+	Status      AttendanceStatus
+	CancelledAt pgtype.Timestamptz
+}
+
+func (q *Queries) GetHeroAttendanceByClaimCodeForUpdate(ctx context.Context, arg GetHeroAttendanceByClaimCodeForUpdateParams) (GetHeroAttendanceByClaimCodeForUpdateRow, error) {
+	row := q.db.QueryRow(ctx, getHeroAttendanceByClaimCodeForUpdate, arg.DonationID, arg.ClaimCode)
+	var i GetHeroAttendanceByClaimCodeForUpdateRow
+	err := row.Scan(
+		&i.ID,
+		&i.HeroID,
+		&i.Status,
+		&i.CancelledAt,
+	)
 	return i, err
 }
 
@@ -1063,6 +1119,35 @@ func (q *Queries) HasPriorCancelledStaffAttendance(ctx context.Context, arg HasP
 	return column_1, err
 }
 
+const heroSelfCheckIn = `-- name: HeroSelfCheckIn :one
+UPDATE hero_attendances
+SET status = 'attended',
+    attended_at = NOW(),
+    updated_at = NOW()
+WHERE id = $1 AND status = 'registered' AND cancelled_at IS NULL
+RETURNING id, donation_id, hero_id, claim_code, status, cancelled_late, cancelled_at, attended_at, marked_by, notes, created_at, updated_at
+`
+
+func (q *Queries) HeroSelfCheckIn(ctx context.Context, id uuid.UUID) (HeroAttendance, error) {
+	row := q.db.QueryRow(ctx, heroSelfCheckIn, id)
+	var i HeroAttendance
+	err := row.Scan(
+		&i.ID,
+		&i.DonationID,
+		&i.HeroID,
+		&i.ClaimCode,
+		&i.Status,
+		&i.CancelledLate,
+		&i.CancelledAt,
+		&i.AttendedAt,
+		&i.MarkedBy,
+		&i.Notes,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const incrementDonationRemain = `-- name: IncrementDonationRemain :one
 UPDATE donations
 SET remain = remain + 1,
@@ -1253,12 +1338,20 @@ func (q *Queries) ListActiveStaffVolunteersByDonation(ctx context.Context, donat
 }
 
 const listHeroAttendancesByDonation = `-- name: ListHeroAttendancesByDonation :many
-SELECT ha.id, ha.donation_id, ha.hero_id, ha.status, ha.cancelled_late,
+SELECT ha.id, ha.donation_id, ha.hero_id, ha.claim_code, ha.status, ha.cancelled_late,
        ha.cancelled_at, ha.attended_at, ha.marked_by, ha.notes, ha.created_at, ha.updated_at,
-       u.name AS hero_name, u.email AS hero_email, u.phone_number AS hero_phone
+       u.name AS hero_name, u.email AS hero_email, u.phone_number AS hero_phone,
+       COALESCE(bc.name, '')::text AS beneficiary_category_name
 FROM hero_attendances ha
 JOIN donations d ON d.id = ha.donation_id
 JOIN users u ON u.id = ha.hero_id
+LEFT JOIN LATERAL (
+    SELECT cat.name
+    FROM hero_categories hc
+    JOIN beneficiary_categories cat ON cat.id = hc.beneficiary_category_id
+    WHERE hc.hero_id = ha.hero_id
+    LIMIT 1
+) bc ON TRUE
 WHERE ha.donation_id = $1
   AND (
       (NOT $2::boolean AND ($3::attendance_status IS NULL OR ha.status = $3::attendance_status))
@@ -1278,20 +1371,22 @@ type ListHeroAttendancesByDonationParams struct {
 }
 
 type ListHeroAttendancesByDonationRow struct {
-	ID            uuid.UUID
-	DonationID    uuid.UUID
-	HeroID        uuid.UUID
-	Status        AttendanceStatus
-	CancelledLate bool
-	CancelledAt   pgtype.Timestamptz
-	AttendedAt    pgtype.Timestamptz
-	MarkedBy      pgtype.UUID
-	Notes         pgtype.Text
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
-	HeroName      string
-	HeroEmail     string
-	HeroPhone     pgtype.Text
+	ID                      uuid.UUID
+	DonationID              uuid.UUID
+	HeroID                  uuid.UUID
+	ClaimCode               string
+	Status                  AttendanceStatus
+	CancelledLate           bool
+	CancelledAt             pgtype.Timestamptz
+	AttendedAt              pgtype.Timestamptz
+	MarkedBy                pgtype.UUID
+	Notes                   pgtype.Text
+	CreatedAt               time.Time
+	UpdatedAt               time.Time
+	HeroName                string
+	HeroEmail               string
+	HeroPhone               pgtype.Text
+	BeneficiaryCategoryName string
 }
 
 func (q *Queries) ListHeroAttendancesByDonation(ctx context.Context, arg ListHeroAttendancesByDonationParams) ([]ListHeroAttendancesByDonationRow, error) {
@@ -1313,6 +1408,7 @@ func (q *Queries) ListHeroAttendancesByDonation(ctx context.Context, arg ListHer
 			&i.ID,
 			&i.DonationID,
 			&i.HeroID,
+			&i.ClaimCode,
 			&i.Status,
 			&i.CancelledLate,
 			&i.CancelledAt,
@@ -1324,6 +1420,7 @@ func (q *Queries) ListHeroAttendancesByDonation(ctx context.Context, arg ListHer
 			&i.HeroName,
 			&i.HeroEmail,
 			&i.HeroPhone,
+			&i.BeneficiaryCategoryName,
 		); err != nil {
 			return nil, err
 		}
@@ -1336,7 +1433,7 @@ func (q *Queries) ListHeroAttendancesByDonation(ctx context.Context, arg ListHer
 }
 
 const listHeroReservations = `-- name: ListHeroReservations :many
-SELECT ha.id, ha.donation_id, ha.hero_id, ha.status, ha.cancelled_late,
+SELECT ha.id, ha.donation_id, ha.hero_id, ha.claim_code, ha.status, ha.cancelled_late,
        ha.cancelled_at, ha.attended_at, ha.notes, ha.created_at, ha.updated_at,
        d.event_at, d.address, d.maps, d.message, d.status AS donation_status,
        s.name AS sponsor_name
@@ -1361,6 +1458,7 @@ type ListHeroReservationsRow struct {
 	ID             uuid.UUID
 	DonationID     uuid.UUID
 	HeroID         uuid.UUID
+	ClaimCode      string
 	Status         AttendanceStatus
 	CancelledLate  bool
 	CancelledAt    pgtype.Timestamptz
@@ -1394,6 +1492,7 @@ func (q *Queries) ListHeroReservations(ctx context.Context, arg ListHeroReservat
 			&i.ID,
 			&i.DonationID,
 			&i.HeroID,
+			&i.ClaimCode,
 			&i.Status,
 			&i.CancelledLate,
 			&i.CancelledAt,
@@ -1640,7 +1739,7 @@ SET status = $2::attendance_status,
     notes = $4,
     updated_at = NOW()
 WHERE id = $1 AND status != 'cancelled'
-RETURNING id, donation_id, hero_id, status, cancelled_late, cancelled_at, attended_at, marked_by, notes, created_at, updated_at
+RETURNING id, donation_id, hero_id, claim_code, status, cancelled_late, cancelled_at, attended_at, marked_by, notes, created_at, updated_at
 `
 
 type MarkHeroAttendanceParams struct {
@@ -1665,6 +1764,7 @@ func (q *Queries) MarkHeroAttendance(ctx context.Context, arg MarkHeroAttendance
 		&i.ID,
 		&i.DonationID,
 		&i.HeroID,
+		&i.ClaimCode,
 		&i.Status,
 		&i.CancelledLate,
 		&i.CancelledAt,

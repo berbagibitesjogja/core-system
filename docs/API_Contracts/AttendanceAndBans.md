@@ -66,6 +66,7 @@
 | Method | Endpoint | Auth | Role Guardrails | Description |
 | :--- | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/donations/:id/attendances` | Bearer JWT | Operational (`division_id = 3`) or `super` | List paginated Hero attendances for a donation with optional `?status=` filter (including `unmarked`). |
+| `POST` | `/api/v1/donations/:id/attendances/check-in-code` | Bearer JWT | Operational (`division_id = 3`) or `super` | Mark a Hero attendance as `attended` using their short voucher `claim_code` (e.g., `"84C5"` or `"CLM-84C5"`). |
 | `POST` | `/api/v1/donations/:id/attendances/:attendance_id` | Bearer JWT | Operational (`division_id = 3`) or `super` | Mark a Hero attendance as `attended` or `absent` (manages no-show penalties and auto-lifts). |
 | `GET` | `/api/v1/donations/:id/war-slots/:slot_id/attendances` | Bearer JWT | Core (`role IN ('core', 'super')`) | List paginated Staff shift attendances for a specific war slot with optional `?status=` filter. |
 | `POST` | `/api/v1/donations/:id/war-slots/:slot_id/attendances/:staff_attendance_id` | Bearer JWT | Core (`role IN ('core', 'super')`) | Mark a Staff shift attendance as `attended` or `absent` (`checkin_source = 'coordinator'`). |
@@ -112,9 +113,11 @@ Retrieves a paginated list of Hero attendance records for a donation, ordered by
       "id": "2672bb18-9c16-4fcd-8fe3-cc70a781d2e3",
       "donation_id": "ce57018a-6a2d-42c0-8788-f962ca6dd966",
       "hero_id": "00000000-0000-0000-0000-000000000101",
+      "claim_code": "CLM-84C5",
       "hero_name": "Hero Mahasiswa UGM",
       "hero_email": "hero.ugm@mail.ugm.ac.id",
       "hero_phone": "6200000000101",
+      "beneficiary_category_name": "Universitas Gadjah Mada",
       "status": "attended",
       "cancelled_late": false,
       "cancelled_at": null,
@@ -190,6 +193,7 @@ Marks a Hero's reservation as `attended` or `absent` and reconciles automated `u
     "id": "2672bb18-9c16-4fcd-8fe3-cc70a781d2e3",
     "donation_id": "ce57018a-6a2d-42c0-8788-f962ca6dd966",
     "hero_id": "00000000-0000-0000-0000-000000000101",
+    "claim_code": "CLM-84C5",
     "status": "attended",
     "cancelled_late": false,
     "cancelled_at": null,
@@ -209,6 +213,39 @@ Marks a Hero's reservation as `attended` or `absent` and reconciles automated `u
 * `400 Bad Request` (`ATTENDANCE_WINDOW_NOT_OPEN`): Attempted to mark `attended` prior to `event_at - WAR_HERO_ATTENDANCE_WINDOW_BEFORE`.
 * `403 Forbidden`: Caller is not Operational staff or Super Admin.
 * `404 Not Found` (`NOT_FOUND`): Donation or attendance record not found for this donation.
+
+---
+
+### 3.2b Mark Hero Attendance by Claim Code
+
+Marks a Hero's reservation as `attended` by looking up their short voucher `claim_code` within the donation.
+- Normalizes input case-insensitively and auto-prepends `CLM-` if omitted (both `"84c5"` and `"CLM-84C5"` match `"CLM-84C5"`).
+- Enforces the same donation status, attendance window (`WAR_HERO_ATTENDANCE_WINDOW_BEFORE`), cancelled reservation guard, and automatic ban lift as `3.2 Mark Hero Attendance`.
+
+* **Method:** `POST`
+* **Path:** `/api/v1/donations/:id/attendances/check-in-code`
+* **Authentication:** Required (`Bearer <JWT>`)
+* **Role Permissions:** Operational staff (`division_id = 3`) or Super Admin (`role = super`).
+
+#### Request Body
+```json
+{
+  "claim_code": "84C5",
+  "notes": "Checked in via voucher code"
+}
+```
+
+#### Responses
+
+##### `200 OK`
+Returns the updated `HeroAttendanceResponse` (same schema as `3.2 Mark Hero Attendance`) with `status: "attended"` and `marked_by` set to the staff user ID.
+
+##### Error Responses
+* `400 Bad Request` (`VAL_001`): Missing `claim_code` or malformed JSON.
+* `400 Bad Request` (`VAL_002`): Invalid donation ID, `draft`/`cancelled` donation, or `cancelled` reservation.
+* `400 Bad Request` (`ATTENDANCE_WINDOW_NOT_OPEN`): Prior to `event_at - WAR_HERO_ATTENDANCE_WINDOW_BEFORE`.
+* `403 Forbidden`: Caller is not Operational staff or Super Admin.
+* `404 Not Found` (`NOT_FOUND`): Donation or claim code not found for this donation.
 
 ---
 

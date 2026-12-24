@@ -84,25 +84,7 @@ type CreateReimbursementParams struct {
 	Notes  pgtype.Text
 }
 
-type CreateReimbursementRow struct {
-	ID              uuid.UUID
-	UserID          uuid.UUID
-	Amount          int64
-	Method          string
-	Target          string
-	Notes           pgtype.Text
-	Status          string
-	PaymentProof    pgtype.UUID
-	PaidBy          pgtype.UUID
-	PaidAt          pgtype.Timestamptz
-	RejectionReason pgtype.Text
-	ReferenceNumber pgtype.Text
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
-	DeletedAt       pgtype.Timestamptz
-}
-
-func (q *Queries) CreateReimbursement(ctx context.Context, arg CreateReimbursementParams) (CreateReimbursementRow, error) {
+func (q *Queries) CreateReimbursement(ctx context.Context, arg CreateReimbursementParams) (Reimbursement, error) {
 	row := q.db.QueryRow(ctx, createReimbursement,
 		arg.UserID,
 		arg.Amount,
@@ -110,7 +92,7 @@ func (q *Queries) CreateReimbursement(ctx context.Context, arg CreateReimburseme
 		arg.Target,
 		arg.Notes,
 	)
-	var i CreateReimbursementRow
+	var i Reimbursement
 	err := row.Scan(
 		&i.ID,
 		&i.UserID,
@@ -425,25 +407,7 @@ type UpdateReimbursementParams struct {
 	ReferenceNumber pgtype.Text
 }
 
-type UpdateReimbursementRow struct {
-	ID              uuid.UUID
-	UserID          uuid.UUID
-	Amount          int64
-	Method          string
-	Target          string
-	Notes           pgtype.Text
-	Status          string
-	PaymentProof    pgtype.UUID
-	PaidBy          pgtype.UUID
-	PaidAt          pgtype.Timestamptz
-	RejectionReason pgtype.Text
-	ReferenceNumber pgtype.Text
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
-	DeletedAt       pgtype.Timestamptz
-}
-
-func (q *Queries) UpdateReimbursement(ctx context.Context, arg UpdateReimbursementParams) (UpdateReimbursementRow, error) {
+func (q *Queries) UpdateReimbursement(ctx context.Context, arg UpdateReimbursementParams) (Reimbursement, error) {
 	row := q.db.QueryRow(ctx, updateReimbursement,
 		arg.ID,
 		arg.Amount,
@@ -457,7 +421,7 @@ func (q *Queries) UpdateReimbursement(ctx context.Context, arg UpdateReimburseme
 		arg.RejectionReason,
 		arg.ReferenceNumber,
 	)
-	var i UpdateReimbursementRow
+	var i Reimbursement
 	err := row.Scan(
 		&i.ID,
 		&i.UserID,

@@ -15,7 +15,22 @@ http:
     data: |-
       {
         "quota": 60,
-        "hero_quota": 60
+        "hero_quota": 60,
+        "foods": [
+          {
+            "food_item_id": 1,
+            "quantity": 40,
+            "unit": "kg",
+            "is_spoiled": false
+          },
+          {
+            "food_item_id": 2,
+            "quantity": 10,
+            "unit": "kg",
+            "is_spoiled": true,
+            "notes": "Basi saat pengecekan"
+          }
+        ]
       }
       // {
       //   "sponsor_id"?: UUID
@@ -25,13 +40,18 @@ http:
       //   "address"?: max 500
       //   "maps"?: string URL
       //   "message"?: string
+      //   "program"?: Food Rescue, CSR
+      //   "documentation_url"?: max 1000
       //   "hide_from_public"?: boolean
       //   "hide_sponsor"?: boolean
+      //   "enable_qr_checkin"?: boolean
       //   "foods"?: [
       //     {
       //       "food_item_id": int > 0
       //       "quantity": float > 0
       //       "unit": kg, g, l, ml, portion, pack, piece
+      //       "is_spoiled"?: boolean
+      //       "notes"?: string
       //     }
       //   ]
       //   "beneficiary_category_ids"?: [UUID] (optional, [] clears existing targets)
@@ -101,6 +121,8 @@ examples:
               "maps": "https://ugm.ac.id",
               "message": "Masuk UGM belok kanan",
               "status": "draft",
+              "program": "Food Rescue",
+              "documentation_url": "https://drive.google.com/drive/folders/example-docs",
               "hide_from_public": false,
               "hide_sponsor": false,
               "created_at": "2026-11-12T14:40:38+07:00",
@@ -124,8 +146,17 @@ examples:
                 {
                   "food_item_id": 1,
                   "name": "Acar",
-                  "quantity": 50,
-                  "unit": "kg"
+                  "quantity": 40,
+                  "unit": "kg",
+                  "is_spoiled": false
+                },
+                {
+                  "food_item_id": 2,
+                  "name": "Agar-Agar Buah",
+                  "quantity": 10,
+                  "unit": "kg",
+                  "is_spoiled": true,
+                  "notes": "Basi saat pengecekan"
                 }
               ],
               "targets": [

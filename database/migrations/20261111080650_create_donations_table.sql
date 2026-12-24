@@ -1,5 +1,6 @@
 -- +goose Up
 CREATE TYPE donation_status AS ENUM ('draft', 'open', 'closed', 'completed', 'cancelled');
+CREATE TYPE donation_program AS ENUM ('Food Rescue', 'CSR');
 
 CREATE TABLE donations (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -13,8 +14,12 @@ CREATE TABLE donations (
     maps TEXT,
     message TEXT,
     status donation_status NOT NULL DEFAULT 'draft',
+    program donation_program NOT NULL DEFAULT 'Food Rescue',
+    documentation_url VARCHAR(1000),
     hide_from_public BOOLEAN NOT NULL DEFAULT TRUE,
     hide_sponsor BOOLEAN NOT NULL DEFAULT FALSE,
+    enable_qr_checkin BOOLEAN NOT NULL DEFAULT TRUE,
+    qr_token VARCHAR(64),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     deleted_at TIMESTAMPTZ DEFAULT NULL,
@@ -32,3 +37,4 @@ CREATE INDEX idx_donations_sponsor_id ON donations (sponsor_id);
 -- +goose Down
 DROP TABLE IF EXISTS donations CASCADE;
 DROP TYPE IF EXISTS donation_status;
+DROP TYPE IF EXISTS donation_program;
