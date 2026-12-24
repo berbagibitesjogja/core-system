@@ -170,6 +170,33 @@ func (q *Queries) GetStaffDetailsByUserID(ctx context.Context, userID uuid.UUID)
 	return i, err
 }
 
+const getStaffVolunteerStats = `-- name: GetStaffVolunteerStats :one
+SELECT 
+    (SELECT COUNT(*)::BIGINT FROM users WHERE deleted_at IS NULL AND is_active = true) AS total_members,
+    (SELECT COUNT(*)::BIGINT FROM staff WHERE deleted_at IS NULL) AS pengurus_count,
+    (SELECT COUNT(*)::BIGINT FROM heroes h JOIN users u ON u.id = h.user_id WHERE u.deleted_at IS NULL AND u.is_active = true) AS relawan_count,
+    (SELECT COUNT(*)::BIGINT FROM divisions WHERE deleted_at IS NULL) AS divisions_count
+`
+
+type GetStaffVolunteerStatsRow struct {
+	TotalMembers   int64
+	PengurusCount  int64
+	RelawanCount   int64
+	DivisionsCount int64
+}
+
+func (q *Queries) GetStaffVolunteerStats(ctx context.Context) (GetStaffVolunteerStatsRow, error) {
+	row := q.db.QueryRow(ctx, getStaffVolunteerStats)
+	var i GetStaffVolunteerStatsRow
+	err := row.Scan(
+		&i.TotalMembers,
+		&i.PengurusCount,
+		&i.RelawanCount,
+		&i.DivisionsCount,
+	)
+	return i, err
+}
+
 const listStaff = `-- name: ListStaff :many
 SELECT 
     s.user_id,
@@ -288,70 +315,6 @@ func (q *Queries) SoftDeleteStaff(ctx context.Context, userID uuid.UUID) (SoftDe
 		&i.DivisionID,
 		&i.Role,
 		&i.DeletedAt,
-	)
-	return i, err
-}
-
-const updateStaffDivision = `-- name: UpdateStaffDivision :one
-UPDATE staff
-SET division_id = $2,
-    updated_at = NOW()
-WHERE user_id = $1 AND deleted_at IS NULL
-RETURNING user_id, division_id, role, updated_at
-`
-
-type UpdateStaffDivisionParams struct {
-	UserID     uuid.UUID
-	DivisionID int32
-}
-
-type UpdateStaffDivisionRow struct {
-	UserID     uuid.UUID
-	DivisionID int32
-	Role       UserRole
-	UpdatedAt  time.Time
-}
-
-func (q *Queries) UpdateStaffDivision(ctx context.Context, arg UpdateStaffDivisionParams) (UpdateStaffDivisionRow, error) {
-	row := q.db.QueryRow(ctx, updateStaffDivision, arg.UserID, arg.DivisionID)
-	var i UpdateStaffDivisionRow
-	err := row.Scan(
-		&i.UserID,
-		&i.DivisionID,
-		&i.Role,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
-const updateStaffRole = `-- name: UpdateStaffRole :one
-UPDATE staff
-SET role = $2,
-    updated_at = NOW()
-WHERE user_id = $1 AND deleted_at IS NULL
-RETURNING user_id, division_id, role, updated_at
-`
-
-type UpdateStaffRoleParams struct {
-	UserID uuid.UUID
-	Role   UserRole
-}
-
-type UpdateStaffRoleRow struct {
-	UserID     uuid.UUID
-	DivisionID int32
-	Role       UserRole
-	UpdatedAt  time.Time
-}
-
-func (q *Queries) UpdateStaffRole(ctx context.Context, arg UpdateStaffRoleParams) (UpdateStaffRoleRow, error) {
-	row := q.db.QueryRow(ctx, updateStaffRole, arg.UserID, arg.Role)
-	var i UpdateStaffRoleRow
-	err := row.Scan(
-		&i.UserID,
-		&i.DivisionID,
-		&i.Role,
-		&i.UpdatedAt,
 	)
 	return i, err
 }

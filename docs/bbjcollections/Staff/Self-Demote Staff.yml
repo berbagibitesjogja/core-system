@@ -1,5 +1,5 @@
 info:
-  name: Self-Demote Staff
+  name: Self-Demote or Update Profile
   type: http
   seq: 4
 
@@ -10,8 +10,14 @@ http:
     type: json
     data: |-
       {
-        "role": "staff"
+        "name": "Managerial Core",
+        "phone_number": "620000000003"
       }
+      // {
+      //   "name"?: max 255
+      //   "phone_number"?: max 20, unique
+      //   "role"?: staff (core self-demote only)
+      // }
   auth: inherit
 
 runtime:

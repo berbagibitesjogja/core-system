@@ -16,6 +16,7 @@ import (
 )
 
 func TestFoodItemCRUD(t *testing.T) {
+	t.Parallel()
 	pool := getTestPool(t)
 	defer pool.Close()
 
@@ -218,6 +219,7 @@ func TestFoodItemCRUD(t *testing.T) {
 }
 
 func TestFoodItemListAndTrigramSearch(t *testing.T) {
+	t.Parallel()
 	pool := getTestPool(t)
 	defer pool.Close()
 

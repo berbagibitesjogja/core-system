@@ -13,6 +13,223 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AttendanceStatus string
+
+const (
+	AttendanceStatusRegistered AttendanceStatus = "registered"
+	AttendanceStatusAttended   AttendanceStatus = "attended"
+	AttendanceStatusAbsent     AttendanceStatus = "absent"
+	AttendanceStatusCancelled  AttendanceStatus = "cancelled"
+)
+
+func (e *AttendanceStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = AttendanceStatus(s)
+	case string:
+		*e = AttendanceStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for AttendanceStatus: %T", src)
+	}
+	return nil
+}
+
+type NullAttendanceStatus struct {
+	AttendanceStatus AttendanceStatus
+	Valid            bool // Valid is true if AttendanceStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullAttendanceStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.AttendanceStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.AttendanceStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullAttendanceStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.AttendanceStatus), nil
+}
+
+type BanReason string
+
+const (
+	BanReasonLateCancellation BanReason = "late_cancellation"
+	BanReasonNoShow           BanReason = "no_show"
+	BanReasonManual           BanReason = "manual"
+)
+
+func (e *BanReason) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = BanReason(s)
+	case string:
+		*e = BanReason(s)
+	default:
+		return fmt.Errorf("unsupported scan type for BanReason: %T", src)
+	}
+	return nil
+}
+
+type NullBanReason struct {
+	BanReason BanReason
+	Valid     bool // Valid is true if BanReason is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullBanReason) Scan(value interface{}) error {
+	if value == nil {
+		ns.BanReason, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.BanReason.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullBanReason) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.BanReason), nil
+}
+
+type BanScope string
+
+const (
+	BanScopeHeroWar  BanScope = "hero_war"
+	BanScopeStaffWar BanScope = "staff_war"
+	BanScopeAll      BanScope = "all"
+)
+
+func (e *BanScope) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = BanScope(s)
+	case string:
+		*e = BanScope(s)
+	default:
+		return fmt.Errorf("unsupported scan type for BanScope: %T", src)
+	}
+	return nil
+}
+
+type NullBanScope struct {
+	BanScope BanScope
+	Valid    bool // Valid is true if BanScope is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullBanScope) Scan(value interface{}) error {
+	if value == nil {
+		ns.BanScope, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.BanScope.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullBanScope) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.BanScope), nil
+}
+
+type DonationProgram string
+
+const (
+	DonationProgramFoodRescue DonationProgram = "Food Rescue"
+	DonationProgramCSR        DonationProgram = "CSR"
+)
+
+func (e *DonationProgram) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = DonationProgram(s)
+	case string:
+		*e = DonationProgram(s)
+	default:
+		return fmt.Errorf("unsupported scan type for DonationProgram: %T", src)
+	}
+	return nil
+}
+
+type NullDonationProgram struct {
+	DonationProgram DonationProgram
+	Valid           bool // Valid is true if DonationProgram is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullDonationProgram) Scan(value interface{}) error {
+	if value == nil {
+		ns.DonationProgram, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.DonationProgram.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullDonationProgram) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.DonationProgram), nil
+}
+
+type DonationStatus string
+
+const (
+	DonationStatusDraft     DonationStatus = "draft"
+	DonationStatusOpen      DonationStatus = "open"
+	DonationStatusClosed    DonationStatus = "closed"
+	DonationStatusCompleted DonationStatus = "completed"
+	DonationStatusCancelled DonationStatus = "cancelled"
+)
+
+func (e *DonationStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = DonationStatus(s)
+	case string:
+		*e = DonationStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for DonationStatus: %T", src)
+	}
+	return nil
+}
+
+type NullDonationStatus struct {
+	DonationStatus DonationStatus
+	Valid          bool // Valid is true if DonationStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullDonationStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.DonationStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.DonationStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullDonationStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.DonationStatus), nil
+}
+
 type FileUploadStatus string
 
 const (
@@ -54,6 +271,53 @@ func (ns NullFileUploadStatus) Value() (driver.Value, error) {
 		return nil, nil
 	}
 	return string(ns.FileUploadStatus), nil
+}
+
+type FoodUnit string
+
+const (
+	FoodUnitKg      FoodUnit = "kg"
+	FoodUnitG       FoodUnit = "g"
+	FoodUnitL       FoodUnit = "l"
+	FoodUnitMl      FoodUnit = "ml"
+	FoodUnitPortion FoodUnit = "portion"
+	FoodUnitPack    FoodUnit = "pack"
+	FoodUnitPiece   FoodUnit = "piece"
+)
+
+func (e *FoodUnit) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = FoodUnit(s)
+	case string:
+		*e = FoodUnit(s)
+	default:
+		return fmt.Errorf("unsupported scan type for FoodUnit: %T", src)
+	}
+	return nil
+}
+
+type NullFoodUnit struct {
+	FoodUnit FoodUnit
+	Valid    bool // Valid is true if FoodUnit is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullFoodUnit) Scan(value interface{}) error {
+	if value == nil {
+		ns.FoodUnit, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.FoodUnit.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullFoodUnit) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.FoodUnit), nil
 }
 
 type SponsorVariant string
@@ -205,6 +469,34 @@ type Division struct {
 	DeletedAt pgtype.Timestamptz
 }
 
+type Donation struct {
+	ID               uuid.UUID
+	SponsorID        uuid.UUID
+	CreatedBy        pgtype.UUID
+	EventAt          time.Time
+	Quota            int32
+	HeroQuota        int32
+	Remain           int32
+	Address          pgtype.Text
+	Maps             pgtype.Text
+	Message          pgtype.Text
+	Status           DonationStatus
+	Program          DonationProgram
+	DocumentationUrl pgtype.Text
+	HideFromPublic   bool
+	HideSponsor      bool
+	EnableQrCheckin  bool
+	QrToken          pgtype.Text
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	DeletedAt        pgtype.Timestamptz
+}
+
+type DonationTarget struct {
+	DonationID            uuid.UUID
+	BeneficiaryCategoryID uuid.UUID
+}
+
 type File struct {
 	ID            uuid.UUID
 	StorageBucket string
@@ -216,6 +508,15 @@ type File struct {
 	HashSha256    pgtype.Text
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+}
+
+type Food struct {
+	DonationID uuid.UUID
+	FoodItemID int32
+	Quantity   pgtype.Numeric
+	Unit       FoodUnit
+	IsSpoiled  bool
+	Notes      pgtype.Text
 }
 
 type FoodItem struct {
@@ -230,6 +531,21 @@ type Hero struct {
 	RemindMeAt pgtype.Timestamptz
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
+}
+
+type HeroAttendance struct {
+	ID            uuid.UUID
+	DonationID    uuid.UUID
+	HeroID        uuid.UUID
+	ClaimCode     string
+	Status        AttendanceStatus
+	CancelledLate bool
+	CancelledAt   pgtype.Timestamptz
+	AttendedAt    pgtype.Timestamptz
+	MarkedBy      pgtype.UUID
+	Notes         pgtype.Text
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
 }
 
 type HeroCategory struct {
@@ -269,6 +585,7 @@ type Reimbursement struct {
 	PaidBy          pgtype.UUID
 	PaidAt          pgtype.Timestamptz
 	RejectionReason pgtype.Text
+	ReferenceNumber pgtype.Text
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 	DeletedAt       pgtype.Timestamptz
@@ -282,17 +599,18 @@ type ReimbursementFile struct {
 }
 
 type Sponsor struct {
-	ID        uuid.UUID
-	Name      string
-	Variant   NullSponsorVariant
-	Address   pgtype.Text
-	Email     pgtype.Text
-	Phone     pgtype.Text
-	Logo      pgtype.UUID
-	Hidden    bool
-	CreatedAt time.Time
-	UpdatedAt time.Time
-	DeletedAt pgtype.Timestamptz
+	ID            uuid.UUID
+	Name          string
+	Variant       SponsorVariant
+	Address       pgtype.Text
+	Email         pgtype.Text
+	Phone         pgtype.Text
+	Logo          pgtype.UUID
+	Hidden        bool
+	HideDonations bool
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	DeletedAt     pgtype.Timestamptz
 }
 
 type Staff struct {
@@ -302,6 +620,21 @@ type Staff struct {
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
 	DeletedAt  pgtype.Timestamptz
+}
+
+type StaffAttendance struct {
+	ID            int64
+	WarSlotID     int64
+	StaffID       uuid.UUID
+	Status        AttendanceStatus
+	CancelledLate bool
+	CancelledAt   pgtype.Timestamptz
+	AttendedAt    pgtype.Timestamptz
+	MarkedBy      pgtype.UUID
+	CheckinSource pgtype.Text
+	Notes         pgtype.Text
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
 }
 
 type User struct {
@@ -319,6 +652,22 @@ type User struct {
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 	DeletedAt       pgtype.Timestamptz
+}
+
+type UserBan struct {
+	ID                      int64
+	UserID                  uuid.UUID
+	Scope                   BanScope
+	DonationID              pgtype.UUID
+	DonationCount           int32
+	Reason                  BanReason
+	SourceHeroAttendanceID  pgtype.UUID
+	SourceStaffAttendanceID pgtype.Int8
+	Note                    pgtype.Text
+	CreatedBy               pgtype.UUID
+	LiftedAt                pgtype.Timestamptz
+	LiftedBy                pgtype.UUID
+	CreatedAt               time.Time
 }
 
 type UserInvitation struct {
@@ -344,4 +693,15 @@ type VerificationCode struct {
 	ExpiresAt time.Time
 	UsedAt    pgtype.Timestamptz
 	CreatedAt time.Time
+}
+
+type WarSlot struct {
+	ID         int64
+	DonationID uuid.UUID
+	DivisionID int32
+	Quota      int32
+	Remain     int32
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+	DeletedAt  pgtype.Timestamptz
 }

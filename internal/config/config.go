@@ -17,6 +17,8 @@ type Config struct {
 	Log       LogConfig
 	SMTP      SMTPConfig
 	OAuth     OAuthConfig
+	Donation  DonationConfig
+	War       WarConfig
 }
 
 type DBConfig struct {
@@ -35,23 +37,24 @@ type DBConfig struct {
 }
 
 type AppConfig struct {
-	Port             string
-	Env              string
-	JWTSecret        string
-	JWTAccessExpiry  time.Duration
-	JWTRefreshExpiry time.Duration
-	BcryptCost       int
-	RateLimit        int
-	ReadTimeout      time.Duration
-	WriteTimeout     time.Duration
-	IdleTimeout      time.Duration
-	ShutdownTimeout  time.Duration
-	CORSOrigins      string
-	CORSMaxAge       string
-	DefaultLimit     int
-	MaxLimit         int
-	DefaultCurrency  string
-	FrontendURL      string
+	Port                string
+	Env                 string
+	JWTSecret           string
+	JWTAccessExpiry     time.Duration
+	JWTRefreshExpiry    time.Duration
+	BcryptCost          int
+	RateLimit           int
+	ReadTimeout         time.Duration
+	WriteTimeout        time.Duration
+	IdleTimeout         time.Duration
+	ShutdownTimeout     time.Duration
+	CORSOrigins         string
+	CORSMaxAge          string
+	DefaultLimit        int
+	MaxLimit            int
+	DefaultCurrency     string
+	FrontendURL         string
+	DivisionOperational int32
 }
 
 type StorageConfig struct {
@@ -95,6 +98,23 @@ func (o OAuthConfig) IsGoogleConfigured() bool {
 	return o.GoogleClientID != "" && o.GoogleClientSecret != ""
 }
 
+type DonationConfig struct {
+	AutoCompleteAfter    time.Duration
+	AutoCompleteInterval time.Duration
+	PastDaysWindow       time.Duration
+}
+
+type WarConfig struct {
+	LateCancellationWindow      time.Duration
+	HeroBanEventCount           int
+	StaffBanEventCount          int
+	HeroCancelGracePeriod       time.Duration
+	StaffCancelGracePeriod      time.Duration
+	HeroAttendanceWindowBefore  time.Duration
+	StaffAttendanceWindowBefore time.Duration
+	StaffSelfCheckInBefore      time.Duration
+	StaffSelfCheckInAfter       time.Duration
+}
 
 func (d DBConfig) DSN() string {
 	u := &url.URL{
@@ -118,23 +138,24 @@ func (d DBConfig) DSN() string {
 func LoadConfig() Config {
 	return Config{
 		AppConfig: AppConfig{
-			Port:             getEnvWithFallback([]string{"PORT", "APP_PORT"}, "8080"),
-			Env:              getEnv("APP_ENV", "development"),
-			JWTSecret:        getEnv("JWT_SECRET", "your-secret-key"),
-			JWTAccessExpiry:  getEnvAsDuration("JWT_ACCESS_EXPIRY", 15*time.Minute),
-			JWTRefreshExpiry: getEnvAsDuration("JWT_REFRESH_EXPIRY", 168*time.Hour),
-			BcryptCost:       getEnvAsInt("BCRYPT_COST", 10),
-			RateLimit:        getEnvAsInt("RATE_LIMIT", 60),
-			ReadTimeout:      getEnvAsDuration("APP_READ_TIMEOUT", 10*time.Second),
-			WriteTimeout:     getEnvAsDuration("APP_WRITE_TIMEOUT", 10*time.Second),
-			IdleTimeout:      getEnvAsDuration("APP_IDLE_TIMEOUT", 60*time.Second),
-			ShutdownTimeout:  getEnvAsDuration("APP_SHUTDOWN_TIMEOUT", 20*time.Second),
-			CORSOrigins:      getEnv("CORS_ALLOWED_ORIGINS", "*"),
-			CORSMaxAge:       getEnv("CORS_MAX_AGE_SECONDS", "86400"),
-			DefaultLimit:     getEnvAsInt("PAGINATION_DEFAULT_LIMIT", 20),
-			MaxLimit:         getEnvAsInt("PAGINATION_MAX_LIMIT", 100),
-			DefaultCurrency:  getEnv("DEFAULT_CURRENCY", "IDR"),
-			FrontendURL:      getEnvWithFallback([]string{"FRONTEND_URL", "APP_FRONTEND_URL"}, "http://localhost:8080"),
+			Port:                getEnvWithFallback([]string{"PORT", "APP_PORT"}, "8080"),
+			Env:                 getEnv("APP_ENV", "development"),
+			JWTSecret:           getEnv("JWT_SECRET", "your-secret-key"),
+			JWTAccessExpiry:     getEnvAsDuration("JWT_ACCESS_EXPIRY", 15*time.Minute),
+			JWTRefreshExpiry:    getEnvAsDuration("JWT_REFRESH_EXPIRY", 168*time.Hour),
+			BcryptCost:          getEnvAsInt("BCRYPT_COST", 10),
+			RateLimit:           getEnvAsInt("RATE_LIMIT", 60),
+			ReadTimeout:         getEnvAsDuration("APP_READ_TIMEOUT", 10*time.Second),
+			WriteTimeout:        getEnvAsDuration("APP_WRITE_TIMEOUT", 10*time.Second),
+			IdleTimeout:         getEnvAsDuration("APP_IDLE_TIMEOUT", 60*time.Second),
+			ShutdownTimeout:     getEnvAsDuration("APP_SHUTDOWN_TIMEOUT", 20*time.Second),
+			CORSOrigins:         getEnv("CORS_ALLOWED_ORIGINS", "*"),
+			CORSMaxAge:          getEnv("CORS_MAX_AGE_SECONDS", "86400"),
+			DefaultLimit:        getEnvAsInt("PAGINATION_DEFAULT_LIMIT", 20),
+			MaxLimit:            getEnvAsInt("PAGINATION_MAX_LIMIT", 100),
+			DefaultCurrency:     getEnv("DEFAULT_CURRENCY", "IDR"),
+			FrontendURL:         getEnvWithFallback([]string{"FRONTEND_URL", "APP_FRONTEND_URL"}, "http://localhost:8080"),
+			DivisionOperational: getEnvAsInt32WithFallback([]string{"DIVISION_OPERATIONAL", "DIVISION_OPERATIONAL_ID"}, 3),
 		},
 		DBConfig: DBConfig{
 			User:            getEnv("DB_USER", "postgres"),
@@ -183,6 +204,22 @@ func LoadConfig() Config {
 			GoogleClientSecret: getEnv("GOOGLE_CLIENT_SECRET", ""),
 			GoogleRedirectURL:  getEnv("GOOGLE_REDIRECT_URL", "http://localhost:8080/api/v1/auth/google/callback"),
 		},
+		Donation: DonationConfig{
+			AutoCompleteAfter:    getEnvAsDuration("DONATION_AUTO_COMPLETE_AFTER", 2*time.Hour),
+			AutoCompleteInterval: getEnvAsDuration("DONATION_AUTO_COMPLETE_INTERVAL", 1*time.Hour),
+			PastDaysWindow:       getEnvAsDuration("DONATION_PAST_DAYS_WINDOW", 72*time.Hour),
+		},
+		War: WarConfig{
+			LateCancellationWindow:      getEnvAsDuration("WAR_LATE_CANCELLATION_WINDOW", 12*time.Hour),
+			HeroBanEventCount:           getEnvAsInt("WAR_HERO_BAN_EVENT_COUNT", 2),
+			StaffBanEventCount:          getEnvAsInt("WAR_STAFF_BAN_EVENT_COUNT", 1),
+			HeroCancelGracePeriod:       getEnvAsDuration("WAR_HERO_CANCEL_GRACE_PERIOD", 15*time.Minute),
+			StaffCancelGracePeriod:      getEnvAsDuration("WAR_STAFF_CANCEL_GRACE_PERIOD", 15*time.Minute),
+			HeroAttendanceWindowBefore:  getEnvAsDuration("WAR_HERO_ATTENDANCE_WINDOW_BEFORE", 1*time.Hour),
+			StaffAttendanceWindowBefore: getEnvAsDuration("WAR_STAFF_ATTENDANCE_WINDOW_BEFORE", 1*time.Hour),
+			StaffSelfCheckInBefore:      getEnvAsDuration("WAR_STAFF_SELF_CHECKIN_BEFORE", 1*time.Hour),
+			StaffSelfCheckInAfter:       getEnvAsDuration("WAR_STAFF_SELF_CHECKIN_AFTER", 4*time.Hour),
+		},
 	}
 }
 
@@ -221,6 +258,19 @@ func getEnvAsInt(key string, defaultVal int) int {
 		return defaultVal
 	}
 	return val
+}
+
+func getEnvAsInt32WithFallback(keys []string, defaultVal int32) int32 {
+	for _, key := range keys {
+		if valStr := os.Getenv(key); valStr != "" {
+			cleaned := cleanEnv(valStr)
+			val, err := strconv.ParseInt(cleaned, 10, 32)
+			if err == nil {
+				return int32(val)
+			}
+		}
+	}
+	return defaultVal
 }
 
 func getEnvAsInt32(key string, defaultVal int32) int32 {

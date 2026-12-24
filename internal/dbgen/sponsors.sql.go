@@ -18,7 +18,7 @@ FROM sponsors
 WHERE deleted_at IS NULL
   AND ($1::boolean IS NULL OR hidden = $1)
   AND ($2::sponsor_variant IS NULL OR variant = $2)
-  AND ($3::text IS NULL OR name ILIKE '%' || $3 || '%')
+  AND ($3::text IS NULL OR name ILIKE '%' || $3 || '%' ESCAPE '\')
 `
 
 type CountSponsorsParams struct {
@@ -42,21 +42,23 @@ INSERT INTO sponsors (
     email,
     phone,
     logo,
-    hidden
+    hidden,
+    hide_donations
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7
+    $1, $2, $3, $4, $5, $6, $7, $8
 )
-RETURNING id, name, variant, address, email, phone, logo, hidden, created_at, updated_at, deleted_at
+RETURNING id, name, variant, address, email, phone, logo, hidden, hide_donations, created_at, updated_at, deleted_at
 `
 
 type CreateSponsorParams struct {
-	Name    string
-	Variant NullSponsorVariant
-	Address pgtype.Text
-	Email   pgtype.Text
-	Phone   pgtype.Text
-	Logo    pgtype.UUID
-	Hidden  bool
+	Name          string
+	Variant       SponsorVariant
+	Address       pgtype.Text
+	Email         pgtype.Text
+	Phone         pgtype.Text
+	Logo          pgtype.UUID
+	Hidden        bool
+	HideDonations bool
 }
 
 func (q *Queries) CreateSponsor(ctx context.Context, arg CreateSponsorParams) (Sponsor, error) {
@@ -68,6 +70,7 @@ func (q *Queries) CreateSponsor(ctx context.Context, arg CreateSponsorParams) (S
 		arg.Phone,
 		arg.Logo,
 		arg.Hidden,
+		arg.HideDonations,
 	)
 	var i Sponsor
 	err := row.Scan(
@@ -79,6 +82,7 @@ func (q *Queries) CreateSponsor(ctx context.Context, arg CreateSponsorParams) (S
 		&i.Phone,
 		&i.Logo,
 		&i.Hidden,
+		&i.HideDonations,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
@@ -87,7 +91,7 @@ func (q *Queries) CreateSponsor(ctx context.Context, arg CreateSponsorParams) (S
 }
 
 const getSponsorByID = `-- name: GetSponsorByID :one
-SELECT id, name, variant, address, email, phone, logo, hidden, created_at, updated_at, deleted_at
+SELECT id, name, variant, address, email, phone, logo, hidden, hide_donations, created_at, updated_at, deleted_at
 FROM sponsors
 WHERE id = $1 AND deleted_at IS NULL
 LIMIT 1
@@ -105,6 +109,7 @@ func (q *Queries) GetSponsorByID(ctx context.Context, id uuid.UUID) (Sponsor, er
 		&i.Phone,
 		&i.Logo,
 		&i.Hidden,
+		&i.HideDonations,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
@@ -112,13 +117,107 @@ func (q *Queries) GetSponsorByID(ctx context.Context, id uuid.UUID) (Sponsor, er
 	return i, err
 }
 
+const getSponsorByIDForUpdate = `-- name: GetSponsorByIDForUpdate :one
+SELECT id, name, variant, address, email, phone, logo, hidden, hide_donations, created_at, updated_at, deleted_at
+FROM sponsors
+WHERE id = $1 AND deleted_at IS NULL
+LIMIT 1
+FOR UPDATE
+`
+
+func (q *Queries) GetSponsorByIDForUpdate(ctx context.Context, id uuid.UUID) (Sponsor, error) {
+	row := q.db.QueryRow(ctx, getSponsorByIDForUpdate, id)
+	var i Sponsor
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Variant,
+		&i.Address,
+		&i.Email,
+		&i.Phone,
+		&i.Logo,
+		&i.Hidden,
+		&i.HideDonations,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+	)
+	return i, err
+}
+
+const getSponsorStats = `-- name: GetSponsorStats :one
+SELECT 
+    -- Donation Status Breakdown
+    COUNT(*)::BIGINT AS total_donations,
+    COUNT(*) FILTER (WHERE d.status = 'completed')::BIGINT AS completed_donations,
+    COUNT(*) FILTER (WHERE d.status IN ('open', 'closed'))::BIGINT AS active_donations,
+    COUNT(*) FILTER (WHERE d.status = 'cancelled')::BIGINT AS cancelled_donations,
+    
+    -- Food metrics from completed donations
+    COALESCE(SUM(
+        CASE 
+            WHEN d.status = 'completed' AND f.unit = 'kg' THEN f.quantity
+            WHEN d.status = 'completed' AND f.unit = 'g' THEN f.quantity / 1000.0
+            ELSE 0 
+        END
+    ), 0)::NUMERIC(12,2) AS total_weight_kg,
+    
+    COALESCE(SUM(
+        CASE 
+            WHEN d.status = 'completed' AND f.unit = 'l' THEN f.quantity
+            WHEN d.status = 'completed' AND f.unit = 'ml' THEN f.quantity / 1000.0
+            ELSE 0 
+        END
+    ), 0)::NUMERIC(12,2) AS total_volume_liters,
+    
+    COALESCE(SUM(
+        CASE 
+            WHEN d.status = 'completed' AND f.unit IN ('portion', 'pack', 'piece') THEN f.quantity
+            ELSE 0 
+        END
+    ), 0)::NUMERIC(12,2) AS total_portions,
+
+    COALESCE(COUNT(DISTINCT f.food_item_id) FILTER (WHERE d.status = 'completed'), 0)::BIGINT AS total_food_items
+FROM donations d
+LEFT JOIN foods f ON f.donation_id = d.id AND f.is_spoiled = FALSE
+WHERE d.sponsor_id = $1 
+  AND d.deleted_at IS NULL
+`
+
+type GetSponsorStatsRow struct {
+	TotalDonations     int64
+	CompletedDonations int64
+	ActiveDonations    int64
+	CancelledDonations int64
+	TotalWeightKg      pgtype.Numeric
+	TotalVolumeLiters  pgtype.Numeric
+	TotalPortions      pgtype.Numeric
+	TotalFoodItems     int64
+}
+
+func (q *Queries) GetSponsorStats(ctx context.Context, sponsorID uuid.UUID) (GetSponsorStatsRow, error) {
+	row := q.db.QueryRow(ctx, getSponsorStats, sponsorID)
+	var i GetSponsorStatsRow
+	err := row.Scan(
+		&i.TotalDonations,
+		&i.CompletedDonations,
+		&i.ActiveDonations,
+		&i.CancelledDonations,
+		&i.TotalWeightKg,
+		&i.TotalVolumeLiters,
+		&i.TotalPortions,
+		&i.TotalFoodItems,
+	)
+	return i, err
+}
+
 const listSponsors = `-- name: ListSponsors :many
-SELECT id, name, variant, address, email, phone, logo, hidden, created_at, updated_at, deleted_at
+SELECT id, name, variant, address, email, phone, logo, hidden, hide_donations, created_at, updated_at, deleted_at
 FROM sponsors
 WHERE deleted_at IS NULL
   AND ($3::boolean IS NULL OR hidden = $3)
   AND ($4::sponsor_variant IS NULL OR variant = $4)
-  AND ($5::text IS NULL OR name ILIKE '%' || $5 || '%')
+  AND ($5::text IS NULL OR name ILIKE '%' || $5 || '%' ESCAPE '\')
 ORDER BY created_at DESC
 LIMIT $1 OFFSET $2
 `
@@ -155,6 +254,7 @@ func (q *Queries) ListSponsors(ctx context.Context, arg ListSponsorsParams) ([]S
 			&i.Phone,
 			&i.Logo,
 			&i.Hidden,
+			&i.HideDonations,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.DeletedAt,
@@ -190,6 +290,20 @@ func (q *Queries) SoftDeleteSponsor(ctx context.Context, id uuid.UUID) (SoftDele
 	return i, err
 }
 
+const sponsorExists = `-- name: SponsorExists :one
+SELECT EXISTS(
+    SELECT 1 FROM sponsors
+    WHERE id = $1 AND deleted_at IS NULL
+)::bool
+`
+
+func (q *Queries) SponsorExists(ctx context.Context, id uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, sponsorExists, id)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const updateSponsor = `-- name: UpdateSponsor :one
 UPDATE sponsors
 SET
@@ -200,20 +314,22 @@ SET
     phone = $6,
     logo = $7,
     hidden = $8,
+    hide_donations = $9,
     updated_at = NOW()
 WHERE id = $1 AND deleted_at IS NULL
-RETURNING id, name, variant, address, email, phone, logo, hidden, created_at, updated_at, deleted_at
+RETURNING id, name, variant, address, email, phone, logo, hidden, hide_donations, created_at, updated_at, deleted_at
 `
 
 type UpdateSponsorParams struct {
-	ID      uuid.UUID
-	Name    string
-	Variant NullSponsorVariant
-	Address pgtype.Text
-	Email   pgtype.Text
-	Phone   pgtype.Text
-	Logo    pgtype.UUID
-	Hidden  bool
+	ID            uuid.UUID
+	Name          string
+	Variant       SponsorVariant
+	Address       pgtype.Text
+	Email         pgtype.Text
+	Phone         pgtype.Text
+	Logo          pgtype.UUID
+	Hidden        bool
+	HideDonations bool
 }
 
 func (q *Queries) UpdateSponsor(ctx context.Context, arg UpdateSponsorParams) (Sponsor, error) {
@@ -226,6 +342,7 @@ func (q *Queries) UpdateSponsor(ctx context.Context, arg UpdateSponsorParams) (S
 		arg.Phone,
 		arg.Logo,
 		arg.Hidden,
+		arg.HideDonations,
 	)
 	var i Sponsor
 	err := row.Scan(
@@ -237,6 +354,7 @@ func (q *Queries) UpdateSponsor(ctx context.Context, arg UpdateSponsorParams) (S
 		&i.Phone,
 		&i.Logo,
 		&i.Hidden,
+		&i.HideDonations,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,

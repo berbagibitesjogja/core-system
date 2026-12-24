@@ -11,6 +11,7 @@ CREATE TABLE reimbursements (
     paid_by UUID REFERENCES staff(user_id) ON DELETE SET NULL,
     paid_at TIMESTAMPTZ,
     rejection_reason TEXT,
+    reference_number VARCHAR(100),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     deleted_at TIMESTAMPTZ

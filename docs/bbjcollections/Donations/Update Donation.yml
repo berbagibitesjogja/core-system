@@ -1,0 +1,199 @@
+info:
+  name: Update Donation
+  type: http
+  seq: 4
+
+http:
+  method: PATCH
+  url: "{{base_url}}/donations/:id"
+  params:
+    - name: id
+      value: 08167a2b-fcc2-480d-873d-9f94ef08762e
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "quota": 60,
+        "hero_quota": 60,
+        "foods": [
+          {
+            "food_item_id": 1,
+            "quantity": 40,
+            "unit": "kg",
+            "is_spoiled": false
+          },
+          {
+            "food_item_id": 2,
+            "quantity": 10,
+            "unit": "kg",
+            "is_spoiled": true,
+            "notes": "Basi saat pengecekan"
+          }
+        ]
+      }
+      // {
+      //   "sponsor_id"?: UUID
+      //   "event_at"?: YYYY-MM-DDTHH:MM:SS
+      //   "quota"?: int > 0
+      //   "hero_quota"?: int
+      //   "address"?: max 500
+      //   "maps"?: string URL
+      //   "message"?: string
+      //   "program"?: Food Rescue, CSR
+      //   "documentation_url"?: max 1000
+      //   "hide_from_public"?: boolean
+      //   "hide_sponsor"?: boolean
+      //   "enable_qr_checkin"?: boolean
+      //   "foods"?: [
+      //     {
+      //       "food_item_id": int > 0
+      //       "quantity": float > 0
+      //       "unit": kg, g, l, ml, portion, pack, piece
+      //       "is_spoiled"?: boolean
+      //       "notes"?: string
+      //     }
+      //   ]
+      //   "beneficiary_category_ids"?: [UUID] (optional, [] clears existing targets)
+      // }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: "200"
+    request:
+      url: "{{base_url}}/donations/:id"
+      method: PATCH
+      params:
+        - name: id
+          value: 08167a2b-fcc2-480d-873d-9f94ef08762e
+          type: path
+      body:
+        type: json
+        data: |-
+          {
+            "quota": 60,
+            "hero_quota": 60
+          }
+          // {
+          //   "sponsor_id"?: UUID
+          //   "event_at"?: YYYY-MM-DDTHH:MM:SS
+          //   "quota"?: int > 0
+          //   "hero_quota"?: int >= active reservations and <= quota
+          //   "address"?: max 500
+          //   "maps"?: string URL
+          //   "message"?: string
+          //   "hide_from_public"?: boolean
+          //   "hide_sponsor"?: boolean
+          //   "foods"?: [
+          //     {
+          //       "food_item_id": int > 0
+          //       "quantity": float > 0
+          //       "unit": kg, g, l, ml, portion, pack, piece
+          //     }
+          //   ]
+          //   "beneficiary_category_ids"?: [UUID] (optional, [] clears existing targets)
+          // }
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: content-type
+          value: application/json; charset=utf-8
+      body:
+        type: json
+        data: |-
+          {
+            "status": "success",
+            "message": "Donation updated successfully",
+            "data": {
+              "id": "08167a2b-fcc2-480d-873d-9f94ef08762e",
+              "event_at": "2026-11-20T17:00:00+07:00",
+              "quota": 60,
+              "hero_quota": 60,
+              "remain": 60,
+              "address": "Di UGM",
+              "maps": "https://ugm.ac.id",
+              "message": "Masuk UGM belok kanan",
+              "status": "draft",
+              "program": "Food Rescue",
+              "documentation_url": "https://drive.google.com/drive/folders/example-docs",
+              "hide_from_public": false,
+              "hide_sponsor": false,
+              "created_at": "2026-11-12T14:40:38+07:00",
+              "updated_at": "2026-11-12T14:43:14+07:00",
+              "sponsor": {
+                "id": "fff55e2d-65d2-489e-8c86-e9dab775d277",
+                "name": "PT Berbagi Bites Sleman",
+                "logo": null,
+                "hidden": false,
+                "hide_donations": false,
+                "email": "it@berbagibitesjogja.com",
+                "phone": "6200000000002",
+                "address": "Di Sleman",
+                "is_deleted": false
+              },
+              "created_by": {
+                "id": "00000000-0000-0000-0000-000000000001",
+                "email": "it@berbagibitesjogja.com"
+              },
+              "foods": [
+                {
+                  "food_item_id": 1,
+                  "name": "Acar",
+                  "quantity": 40,
+                  "unit": "kg",
+                  "is_spoiled": false
+                },
+                {
+                  "food_item_id": 2,
+                  "name": "Agar-Agar Buah",
+                  "quantity": 10,
+                  "unit": "kg",
+                  "is_spoiled": true,
+                  "notes": "Basi saat pengecekan"
+                }
+              ],
+              "targets": [
+                {
+                  "beneficiary_category_id": "08ab7a6f-b7fc-4011-bcae-e7aef2d5cbeb",
+                  "name": "Universitas Gadjah Mada",
+                  "variant": "university"
+                }
+              ]
+            }
+          }
+
+  - name: "409"
+    request:
+      url: "{{base_url}}/donations/:id"
+      method: PATCH
+      params:
+        - name: id
+          value: 08167a2b-fcc2-480d-873d-9f94ef08762e
+          type: path
+      body:
+        type: json
+        data: |-
+          {
+            "hero_quota": 5
+          }
+    response:
+      status: 409
+      statusText: Conflict
+      headers:
+        - name: content-type
+          value: application/json; charset=utf-8
+      body:
+        type: json
+        data: |-
+          {
+            "status": "error",
+            "message": "New hero quota (5) cannot be less than active reservations (10)",
+            "code": "QUOTA_BELOW_ACTIVE_CLAIMS"
+          }

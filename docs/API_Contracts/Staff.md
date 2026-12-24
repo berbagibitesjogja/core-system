@@ -90,6 +90,7 @@ Staff governance implements a strict three-tier hierarchy (`super` > `core` > `s
 | Method | Endpoint | Auth | Role Guardrails | Description |
 | :--- | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/staff` | Bearer JWT | `super`, `core`, `staff` | List active staff members with pagination, role/division filtering, and search |
+| `GET` | `/api/v1/staff/stats` | Bearer JWT | `super`, `core`, `staff` | Retrieve organization & volunteer summary metrics (`total_members`, `pengurus_count`, `relawan_count`, `divisions_count`) |
 | `GET` | `/api/v1/staff/:id` | Bearer JWT | `super`, `core`, `staff` | Retrieve profile and division details of a single active staff member |
 | `PATCH` | `/api/v1/staff/:id` | Bearer JWT | `super`, `core` | Promote/demote staff member or reassign division (subject to governance matrix) |
 | `PATCH` | `/api/v1/staff/me` | Bearer JWT | `super`, `core` | Self-demote caller role; revokes old sessions and returns updated JWT tokens |
@@ -256,9 +257,9 @@ Retrieves profile, contact, and division details for a specific active staff mem
 
 ---
 
-### 4.3 Update Staff Role or Division
+### 4.3 Update Staff Profile, Role, or Division
 
-Mutates a staff member's role and/or division assignment. Enforces the complete transition governance matrix, division boundaries for Core members, and the Last Super lockout check. Target user sessions are revoked upon successful update.
+Mutates a staff member's basic profile (`name`, `phone_number`), role, and/or division assignment. Enforces the complete transition governance matrix, division boundaries for Core members, and the Last Super lockout check. Target user sessions are revoked upon successful update.
 
 * **Method:** `PATCH`
 * **Path:** `/api/v1/staff/:id`
@@ -273,6 +274,8 @@ Mutates a staff member's role and/or division assignment. Enforces the complete 
 #### Request Body
 ```json
 {
+  "name": "Managerial Staff",
+  "phone_number": "620000000004",
   "role": "core",
   "division_id": 2
 }
@@ -280,10 +283,12 @@ Mutates a staff member's role and/or division assignment. Enforces the complete 
 
 | Field | Type | Required | Rules & Constraints |
 | :--- | :--- | :--- | :--- |
+| `name` | string | Optional* | 1 to 255 characters. Cannot be empty or whitespace-only (`VAL_001`). Super can edit anyone; Core can edit self or staff members. |
+| `phone_number` | string or null | Optional* | Max 20 characters. Must be unique across active accounts (`VAL_002`). |
 | `role` | string | Optional* | Must be `'super'`, `'core'`, or `'staff'`. Must differ from target's current role. |
 | `division_id` | integer | Optional* | Valid division ID (1-4). Modifying this field strictly requires `caller.Role == "super"`. |
 
-*\*At least one of `role` or `division_id` must be provided.*
+*\*At least one field must be provided.*
 
 #### Responses
 
@@ -574,3 +579,51 @@ Voluntary self-resignation. Available to any active staff member. Soft-deletes t
   "ref_id": "ref_1829304a"
 }
 ```
+
+---
+
+### 3.7 Get Staff and Volunteer Statistics
+
+Retrieves organization-level summary counts for the `/admin/volunteer` summary cards. Backed by a high-performance single-roundtrip index query executed in `< 2ms`.
+
+* **Method:** `GET`
+* **Path:** `/api/v1/staff/stats`
+* **Authentication:** Required (`Bearer <JWT>`)
+* **Role Guardrails:** Accessible to all staff tiers (`super`, `core`, `staff`).
+
+#### Responses
+
+##### `200 OK`
+```json
+{
+  "status": "success",
+  "message": "Staff and volunteer statistics retrieved successfully",
+  "data": {
+    "total_members": 125,
+    "pengurus_count": 101,
+    "relawan_count": 23,
+    "divisions_count": 4
+  }
+}
+```
+
+##### `401 Unauthorized`
+```json
+{
+  "status": "error",
+  "code": "UNAUTHORIZED",
+  "message": "Missing auth header",
+  "ref_id": "ref_f87ec73a"
+}
+```
+
+##### `403 Forbidden`
+```json
+{
+  "status": "error",
+  "code": "FORBIDDEN",
+  "message": "Staff privileges required",
+  "ref_id": "ref_378ef21a"
+}
+```
+

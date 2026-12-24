@@ -16,6 +16,7 @@ import (
 )
 
 func TestBeneficiaryCategoryCRUD(t *testing.T) {
+	t.Parallel()
 	pool := getTestPool(t)
 	defer pool.Close()
 
@@ -448,6 +449,7 @@ func TestBeneficiaryCategoryCRUD(t *testing.T) {
 }
 
 func TestBeneficiaryCategoryListAndTrigramSearch(t *testing.T) {
+	t.Parallel()
 	pool := getTestPool(t)
 	defer pool.Close()
 

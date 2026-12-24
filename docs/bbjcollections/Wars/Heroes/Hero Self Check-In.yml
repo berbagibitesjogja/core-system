@@ -1,0 +1,71 @@
+info:
+  name: Hero Self Check-In
+  type: http
+  seq: 4
+
+http:
+  method: POST
+  url: "{{base_url}}/donations/:id/check-in"
+  params:
+    - name: id
+      value: 4443a7c2-e4a2-4a0b-aa68-216387096637
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "qr_token": "c9c41d9e0303524c4e1ab857b9e4d561"
+      }
+      // {
+      //   "qr_token": string
+      // }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: "200"
+    request:
+      url: "{{base_url}}/donations/:id/check-in"
+      method: POST
+      params:
+        - name: id
+          value: 00000000-0000-0000-0000-000000002005
+          type: path
+      body:
+        type: json
+        data: |-
+          {
+            "qr_token": "qr_seed_token_2005"
+          }
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: content-type
+          value: application/json; charset=utf-8
+      body:
+        type: json
+        data: |-
+          {
+            "status": "success",
+            "message": "Checked in successfully",
+            "data": {
+              "id": "ee784830-0b74-488a-b59d-34628d5970ae",
+              "donation_id": "00000000-0000-0000-0000-000000002005",
+              "hero_id": "00000000-0000-0000-0000-000000000101",
+              "claim_code": "CLM-84C5",
+              "status": "attended",
+              "cancelled_late": false,
+              "cancelled_at": null,
+              "attended_at": "2026-12-24T10:32:19.117758+07:00",
+              "marked_by": null,
+              "notes": null,
+              "created_at": "2026-12-24T10:32:19.067673+07:00",
+              "updated_at": "2026-12-24T10:32:19.117758+07:00"
+            }
+          }
