@@ -70,4 +70,4 @@ jobs:
             podman compose -f compose.prod.yaml down
             podman compose -f compose.prod.yaml up -d
             podman image prune -f
-            echo "CICD done"
+            echo "CICD done, i think"
