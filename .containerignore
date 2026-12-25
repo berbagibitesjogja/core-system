@@ -1,0 +1,7 @@
+.containerignore
+.git/
+.env*
+Containerfile
+.github/
+.gitignore
+compose*.yaml
